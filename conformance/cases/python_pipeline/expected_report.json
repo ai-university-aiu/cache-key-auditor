@@ -1,0 +1,84 @@
+{
+  "schema_version": "1",
+  "tool_version": "0.1.0",
+  "rule_set_version": "starter-1",
+  "framework_name": "python_pipeline",
+  "verdict": "hazards_found",
+  "steps": [
+    {
+      "step_name": "live",
+      "caching_state": "disabled",
+      "source_units": []
+    },
+    {
+      "step_name": "stamp",
+      "caching_state": "unknown",
+      "source_units": [
+        "pipeline.py"
+      ]
+    }
+  ],
+  "hazards": [
+    {
+      "step_name": "stamp",
+      "rule_name": "floating_image_tag",
+      "hazard_kind": "hazard_floating_tag",
+      "location": "pipeline.py",
+      "line_number": 5,
+      "matched_text": "python:3.11",
+      "coverage_reason": "the container image has no digest, so its content can change",
+      "waived": false,
+      "waiver_reference": null
+    },
+    {
+      "step_name": "stamp",
+      "rule_name": "unpinned_library",
+      "hazard_kind": "hazard_unpinned_library",
+      "location": "pipeline.py",
+      "line_number": 5,
+      "matched_text": "pandas",
+      "coverage_reason": "the package has no exact version",
+      "waived": false,
+      "waiver_reference": null
+    },
+    {
+      "step_name": "stamp",
+      "rule_name": "clock_read",
+      "hazard_kind": "hazard_clock_read",
+      "location": "pipeline.py",
+      "line_number": 9,
+      "matched_text": "time.time",
+      "coverage_reason": "the current date or time is never part of a cache key",
+      "waived": false,
+      "waiver_reference": null
+    },
+    {
+      "step_name": "stamp",
+      "rule_name": "unseedable_random",
+      "hazard_kind": "hazard_unseeded_random",
+      "location": "pipeline.py",
+      "line_number": 9,
+      "matched_text": "uuid.uuid4",
+      "coverage_reason": "this source of randomness cannot be seeded",
+      "waived": false,
+      "waiver_reference": null
+    }
+  ],
+  "unscanned_items": [],
+  "cannot_see": [],
+  "expired_waivers": [],
+  "permanent_blind_spots": [
+    "modules imported by a computed name",
+    "code generated while the step runs, including eval and exec",
+    "native extensions and compiled libraries",
+    "child processes",
+    "the contents of container images",
+    "what installed third party libraries read on their own, and calls that no rule names",
+    "the behavior of external services, including dates and tables named inside query text",
+    "the order of parallel work",
+    "randomness inside hardware arithmetic",
+    "code outside the source folder",
+    "step code in any language other than Python",
+    "the order in which code really runs, so a seed is judged by reading order"
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "schema_version": "1",
+  "tool_version": "0.1.0",
+  "rule_set_version": "starter-1",
+  "framework_name": "data_version_control",
+  "verdict": "incomplete_scan",
+  "steps": [
+    {
+      "step_name": "dynamic",
+      "caching_state": "enabled",
+      "source_units": [
+        "./loader.py"
+      ]
+    }
+  ],
+  "hazards": [],
+  "unscanned_items": [
+    {
+      "step_name": "dynamic",
+      "location": "./broken.py",
+      "reason": "unparseable"
+    }
+  ],
+  "cannot_see": [
+    {
+      "step_name": "dynamic",
+      "location": "./loader.py",
+      "line_number": 4,
+      "blind_spot_kind": "dynamic_import",
+      "message": "importlib.import_module hides what is read"
+    },
+    {
+      "step_name": "dynamic",
+      "location": "./loader.py",
+      "line_number": 5,
+      "blind_spot_kind": "child_process",
+      "message": "subprocess.run hides what is read"
+    },
+    {
+      "step_name": "dynamic",
+      "location": "./loader.py",
+      "line_number": 6,
+      "blind_spot_kind": "unresolved_path",
+      "message": "open reads a path that is computed while running"
+    },
+    {
+      "step_name": "dynamic",
+      "location": "./loader.py",
+      "line_number": 7,
+      "blind_spot_kind": "generated_code",
+      "message": "eval hides what is read"
+    }
+  ],
+  "expired_waivers": [],
+  "permanent_blind_spots": [
+    "modules imported by a computed name",
+    "code generated while the step runs, including eval and exec",
+    "native extensions and compiled libraries",
+    "child processes",
+    "the contents of container images",
+    "what installed third party libraries read on their own, and calls that no rule names",
+    "the behavior of external services, including dates and tables named inside query text",
+    "the order of parallel work",
+    "randomness inside hardware arithmetic",
+    "code outside the source folder",
+    "step code in any language other than Python",
+    "the order in which code really runs, so a seed is judged by reading order"
+  ]
+}

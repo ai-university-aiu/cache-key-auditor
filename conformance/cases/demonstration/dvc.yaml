@@ -1,0 +1,28 @@
+stages:
+  filter_today:
+    cmd: python src/filter_today.py
+    deps:
+      - src/filter_today.py
+      - data/rows.csv
+    outs:
+      - data/today.csv
+  train:
+    cmd: python src/train.py
+    deps:
+      - src/train.py
+      - data/today.csv
+    outs:
+      - model.bin
+  evaluate:
+    cmd: python src/evaluate.py
+    deps:
+      - src/evaluate.py
+      - model.bin
+    outs:
+      - score.txt
+  report:
+    cmd: bash src/report.sh
+    deps:
+      - score.txt
+    outs:
+      - report.txt

@@ -1,0 +1,121 @@
+{
+  "schema_version": "1",
+  "tool_version": "0.1.0",
+  "rule_set_version": "starter-1",
+  "framework_name": "argo_workflows",
+  "verdict": "hazards_found",
+  "steps": [
+    {
+      "step_name": "build-features",
+      "caching_state": "enabled",
+      "source_units": [
+        "workflow.yaml#build-features"
+      ]
+    },
+    {
+      "step_name": "never-cached",
+      "caching_state": "disabled",
+      "source_units": []
+    },
+    {
+      "step_name": "shell-step",
+      "caching_state": "enabled",
+      "source_units": []
+    }
+  ],
+  "hazards": [
+    {
+      "step_name": "build-features",
+      "rule_name": "unkeyed_declared_input",
+      "hazard_kind": "hazard_unkeyed_declared_input",
+      "location": "workflow.yaml",
+      "line_number": 13,
+      "matched_text": "window",
+      "coverage_reason": "the input is declared but the hand written cache key leaves it out",
+      "waived": false,
+      "waiver_reference": null
+    },
+    {
+      "step_name": "build-features",
+      "rule_name": "floating_image_tag",
+      "hazard_kind": "hazard_floating_tag",
+      "location": "workflow.yaml",
+      "line_number": 15,
+      "matched_text": "python:3.12",
+      "coverage_reason": "the container image has no digest, so its content can change",
+      "waived": false,
+      "waiver_reference": null
+    },
+    {
+      "step_name": "build-features",
+      "rule_name": "environment_read",
+      "hazard_kind": "hazard_environment_read",
+      "location": "workflow.yaml#build-features",
+      "line_number": 23,
+      "matched_text": "environment variable REGION",
+      "coverage_reason": "the variable is not a fixed setting that the cache key covers",
+      "waived": false,
+      "waiver_reference": null
+    },
+    {
+      "step_name": "build-features",
+      "rule_name": "generator_without_seed",
+      "hazard_kind": "hazard_unseeded_random",
+      "location": "workflow.yaml#build-features",
+      "line_number": 24,
+      "matched_text": "numpy.random.default_rng",
+      "coverage_reason": "the generator is made without a seed",
+      "waived": false,
+      "waiver_reference": null
+    },
+    {
+      "step_name": "build-features",
+      "rule_name": "floating_reference",
+      "hazard_kind": "hazard_floating_tag",
+      "location": "workflow.yaml#build-features",
+      "line_number": 26,
+      "matched_text": "transformers.AutoModel.from_pretrained(\"bert-base-uncased\")",
+      "coverage_reason": "the model or dataset has no fixed revision",
+      "waived": false,
+      "waiver_reference": null
+    }
+  ],
+  "unscanned_items": [
+    {
+      "step_name": "shell-step",
+      "location": "workflow.yaml",
+      "reason": "not_python"
+    }
+  ],
+  "cannot_see": [
+    {
+      "step_name": "build-features",
+      "location": "workflow.yaml",
+      "line_number": 0,
+      "blind_spot_kind": "definition_outside_cache_key",
+      "message": "the cache key is written by hand, so changes to the script, image or settings may not change it"
+    },
+    {
+      "step_name": "shell-step",
+      "location": "workflow.yaml",
+      "line_number": 0,
+      "blind_spot_kind": "definition_outside_cache_key",
+      "message": "the cache key is written by hand, so changes to the script, image or settings may not change it"
+    }
+  ],
+  "expired_waivers": [],
+  "permanent_blind_spots": [
+    "modules imported by a computed name",
+    "code generated while the step runs, including eval and exec",
+    "native extensions and compiled libraries",
+    "child processes",
+    "the contents of container images",
+    "what installed third party libraries read on their own, and calls that no rule names",
+    "the behavior of external services, including dates and tables named inside query text",
+    "the order of parallel work",
+    "randomness inside hardware arithmetic",
+    "code outside the source folder",
+    "step code in any language other than Python",
+    "the order in which code really runs, so a seed is judged by reading order"
+  ]
+}

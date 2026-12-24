@@ -1,0 +1,40 @@
+{
+  "schema_version": "1",
+  "profiles": [
+    {
+      "framework_name": "kubeflow_pipelines",
+      "environment_in_key": true,
+      "key_is_user_written": false,
+      "checked_against": "kubeflow/pipelines main branch, backend/src/v2/cacheutils/cache.go",
+      "checked_on": "2026-12-24",
+      "note": "The key holds input values, output specification, image, command, arguments, volume claim names and environment variables."
+    },
+    {
+      "framework_name": "python_pipeline",
+      "environment_in_key": true,
+      "key_is_user_written": false,
+      "checked_against": "kubeflow/pipelines main branch, backend/src/v2/cacheutils/cache.go",
+      "checked_on": "2026-12-24",
+      "note": "Assumed to be compiled to Kubeflow Pipelines; ZenML and other frameworks are not covered."
+    },
+    {
+      "framework_name": "data_version_control",
+      "environment_in_key": false,
+      "key_is_user_written": false,
+      "checked_against": "iterative/dvc main branch, dvc/stage/cache.py and dvc/stage/__init__.py",
+      "checked_on": "2026-12-24",
+      "note": "The key holds the command, dependency hashes, parameter values and output paths. dvc.yaml has no environment settings."
+    },
+    {
+      "framework_name": "argo_workflows",
+      "environment_in_key": false,
+      "key_is_user_written": true,
+      "checked_against": "argo-workflows.readthedocs.io memoization page",
+      "checked_on": "2026-12-24",
+      "note": "The key is exactly the text the author writes in memoize.key."
+    }
+  ],
+  "sdk_added_requirements": [
+    "typing-extensions>=3.7.4,<5; python_version<\"3.9\""
+  ]
+}

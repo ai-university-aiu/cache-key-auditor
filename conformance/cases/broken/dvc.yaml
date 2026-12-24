@@ -1,0 +1,5 @@
+stages:
+  dynamic:
+    cmd: python broken.py && python loader.py
+    deps: [broken.py, loader.py]
+    outs: [out]

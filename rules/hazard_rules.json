@@ -1,0 +1,392 @@
+{
+  "schema_version": "1",
+  "rule_set_version": "starter-1",
+  "rules": [
+    {
+      "rule_name": "clock_read",
+      "hazard_kind": "hazard_clock_read",
+      "match_patterns": [
+        "datetime.datetime.now",
+        "datetime.datetime.utcnow",
+        "datetime.datetime.today",
+        "datetime.date.today",
+        "time.time",
+        "time.time_ns",
+        "pandas.Timestamp.now",
+        "pandas.Timestamp.today",
+        "pandas.Timestamp.utcnow",
+        "arrow.now",
+        "arrow.utcnow",
+        "pendulum.now",
+        "pendulum.today"
+      ],
+      "coverage_test": "never",
+      "explanation": "the current date or time is never part of a cache key"
+    },
+    {
+      "rule_name": "clock_read_implicit",
+      "hazard_kind": "hazard_clock_read",
+      "match_patterns": [
+        "time.localtime",
+        "time.gmtime",
+        "time.ctime"
+      ],
+      "coverage_test": "never",
+      "explanation": "without an argument this reads the current time",
+      "maximum_arguments": 0
+    },
+    {
+      "rule_name": "clock_format_now",
+      "hazard_kind": "hazard_clock_read",
+      "match_patterns": [
+        "time.strftime"
+      ],
+      "coverage_test": "never",
+      "explanation": "without a time argument this formats the current time",
+      "maximum_arguments": 1
+    },
+    {
+      "rule_name": "environment_read",
+      "hazard_kind": "hazard_environment_read",
+      "match_patterns": [
+        "os.getenv",
+        "os.environ.get",
+        "os.environ.pop",
+        "os.environ.items",
+        "os.environ.keys",
+        "os.environ.values",
+        "os.environ.copy"
+      ],
+      "coverage_test": "environment_set",
+      "explanation": "the variable is not a fixed setting that the cache key covers"
+    },
+    {
+      "rule_name": "file_read",
+      "hazard_kind": "hazard_mutable_path",
+      "match_patterns": [
+        "open",
+        "io.open",
+        "pandas.read_csv",
+        "pandas.read_parquet",
+        "pandas.read_json",
+        "pandas.read_excel",
+        "pandas.read_feather",
+        "pandas.read_pickle",
+        "pandas.read_table",
+        "polars.read_csv",
+        "polars.read_parquet",
+        "numpy.load",
+        "numpy.loadtxt",
+        "numpy.genfromtxt",
+        "joblib.load",
+        "torch.load",
+        "glob.glob",
+        "glob.iglob",
+        "os.listdir",
+        "os.scandir",
+        "os.walk",
+        "sqlite3.connect",
+        "pyarrow.parquet.read_table"
+      ],
+      "coverage_test": "path_declared",
+      "explanation": "the path is not a declared input of the step"
+    },
+    {
+      "rule_name": "path_object_read",
+      "hazard_kind": "hazard_mutable_path",
+      "match_patterns": [
+        "*.read_text",
+        "*.read_bytes",
+        "pathlib.Path().open"
+      ],
+      "coverage_test": "path_declared",
+      "explanation": "the path is not a declared input of the step",
+      "path_from_receiver": true
+    },
+    {
+      "rule_name": "external_address",
+      "hazard_kind": "hazard_external_address",
+      "match_patterns": [
+        "requests.get",
+        "requests.post",
+        "requests.request",
+        "requests.Session",
+        "urllib.request.urlopen",
+        "urllib.request.urlretrieve",
+        "httpx.get",
+        "httpx.post",
+        "httpx.Client",
+        "google.cloud.bigquery.Client",
+        "google.cloud.storage.Client",
+        "boto3.client",
+        "boto3.resource",
+        "azure.storage.blob.BlobServiceClient",
+        "sqlalchemy.create_engine",
+        "psycopg2.connect",
+        "psycopg.connect",
+        "pymongo.MongoClient",
+        "redis.Redis",
+        "snowflake.connector.connect",
+        "socket.create_connection",
+        "pandas.read_sql",
+        "pandas.read_sql_query",
+        "pandas.read_sql_table",
+        "pandas.read_gbq",
+        "pandas_gbq.read_gbq"
+      ],
+      "coverage_test": "reference_has_digest",
+      "explanation": "the content behind the address can change while the key stays the same"
+    },
+    {
+      "rule_name": "floating_reference",
+      "hazard_kind": "hazard_floating_tag",
+      "match_patterns": [
+        "*.from_pretrained",
+        "datasets.load_dataset",
+        "torch.hub.load",
+        "huggingface_hub.hf_hub_download",
+        "huggingface_hub.snapshot_download"
+      ],
+      "coverage_test": "reference_has_revision",
+      "explanation": "the model or dataset has no fixed revision"
+    },
+    {
+      "rule_name": "python_random_unseeded",
+      "hazard_kind": "hazard_unseeded_random",
+      "match_patterns": [
+        "random.random",
+        "random.randint",
+        "random.randrange",
+        "random.choice",
+        "random.choices",
+        "random.shuffle",
+        "random.sample",
+        "random.uniform",
+        "random.gauss",
+        "random.normalvariate",
+        "random.betavariate",
+        "random.expovariate"
+      ],
+      "coverage_test": "generator_seeded",
+      "explanation": "no constant or declared seed is set before this draw",
+      "generator_family": "python_random"
+    },
+    {
+      "rule_name": "numpy_random_unseeded",
+      "hazard_kind": "hazard_unseeded_random",
+      "match_patterns": [
+        "numpy.random.rand",
+        "numpy.random.randn",
+        "numpy.random.randint",
+        "numpy.random.choice",
+        "numpy.random.shuffle",
+        "numpy.random.permutation",
+        "numpy.random.random",
+        "numpy.random.random_sample",
+        "numpy.random.uniform",
+        "numpy.random.normal"
+      ],
+      "coverage_test": "generator_seeded",
+      "explanation": "no constant or declared seed is set before this draw",
+      "generator_family": "numpy"
+    },
+    {
+      "rule_name": "torch_random_unseeded",
+      "hazard_kind": "hazard_unseeded_random",
+      "match_patterns": [
+        "torch.rand",
+        "torch.randn",
+        "torch.randint",
+        "torch.randperm"
+      ],
+      "coverage_test": "generator_seeded",
+      "explanation": "no constant or declared seed is set before this draw",
+      "generator_family": "torch"
+    },
+    {
+      "rule_name": "tensorflow_random_unseeded",
+      "hazard_kind": "hazard_unseeded_random",
+      "match_patterns": [
+        "tensorflow.random.uniform",
+        "tensorflow.random.normal",
+        "tensorflow.random.shuffle"
+      ],
+      "coverage_test": "generator_seeded",
+      "explanation": "no constant or declared seed is set before this draw",
+      "generator_family": "tensorflow"
+    },
+    {
+      "rule_name": "generator_without_seed",
+      "hazard_kind": "hazard_unseeded_random",
+      "match_patterns": [
+        "numpy.random.default_rng",
+        "numpy.random.RandomState",
+        "random.Random"
+      ],
+      "coverage_test": "never",
+      "explanation": "the generator is made without a seed",
+      "maximum_arguments": 0,
+      "without_keyword": "seed"
+    },
+    {
+      "rule_name": "estimator_without_random_state",
+      "hazard_kind": "hazard_unseeded_random",
+      "match_patterns": [
+        "sklearn.model_selection.train_test_split",
+        "sklearn.ensemble.RandomForestClassifier",
+        "sklearn.ensemble.RandomForestRegressor",
+        "sklearn.ensemble.GradientBoostingClassifier",
+        "sklearn.ensemble.GradientBoostingRegressor",
+        "sklearn.utils.shuffle"
+      ],
+      "coverage_test": "never",
+      "explanation": "no random_state is given",
+      "without_keyword": "random_state"
+    },
+    {
+      "rule_name": "shuffled_folds_without_random_state",
+      "hazard_kind": "hazard_unseeded_random",
+      "match_patterns": [
+        "sklearn.model_selection.KFold",
+        "sklearn.model_selection.StratifiedKFold"
+      ],
+      "coverage_test": "never",
+      "explanation": "folds are shuffled and no random_state is given",
+      "with_any_keyword": [
+        "shuffle"
+      ],
+      "without_keyword": "random_state"
+    },
+    {
+      "rule_name": "data_sample_without_random_state",
+      "hazard_kind": "hazard_unseeded_random",
+      "match_patterns": [
+        "*.sample"
+      ],
+      "coverage_test": "never",
+      "explanation": "rows are sampled and no random_state is given",
+      "with_any_keyword": [
+        "n",
+        "frac"
+      ],
+      "without_keyword": "random_state"
+    },
+    {
+      "rule_name": "unseedable_random",
+      "hazard_kind": "hazard_unseeded_random",
+      "match_patterns": [
+        "uuid.uuid1",
+        "uuid.uuid4",
+        "os.urandom",
+        "secrets.*",
+        "random.SystemRandom"
+      ],
+      "coverage_test": "never",
+      "explanation": "this source of randomness cannot be seeded"
+    },
+    {
+      "rule_name": "floating_image_tag",
+      "hazard_kind": "hazard_floating_tag",
+      "match_patterns": [],
+      "coverage_test": "definition",
+      "explanation": "the container image has no digest, so its content can change"
+    },
+    {
+      "rule_name": "unpinned_library",
+      "hazard_kind": "hazard_unpinned_library",
+      "match_patterns": [],
+      "coverage_test": "definition",
+      "explanation": "the package has no exact version"
+    },
+    {
+      "rule_name": "undeclared_local_import",
+      "hazard_kind": "hazard_undeclared_local_import",
+      "match_patterns": [],
+      "coverage_test": "definition",
+      "explanation": "the cache key does not include this local source file"
+    },
+    {
+      "rule_name": "unkeyed_declared_input",
+      "hazard_kind": "hazard_unkeyed_declared_input",
+      "match_patterns": [],
+      "coverage_test": "definition",
+      "explanation": "the input is declared but the hand written cache key leaves it out"
+    }
+  ],
+  "seed_rules": [
+    {
+      "pattern": "random.seed",
+      "generator_family": "python_random"
+    },
+    {
+      "pattern": "numpy.random.seed",
+      "generator_family": "numpy"
+    },
+    {
+      "pattern": "torch.manual_seed",
+      "generator_family": "torch"
+    },
+    {
+      "pattern": "tensorflow.random.set_seed",
+      "generator_family": "tensorflow"
+    }
+  ],
+  "cannot_see_rules": [
+    {
+      "pattern": "importlib.import_module",
+      "blind_spot_kind": "dynamic_import"
+    },
+    {
+      "pattern": "__import__",
+      "blind_spot_kind": "dynamic_import"
+    },
+    {
+      "pattern": "eval",
+      "blind_spot_kind": "generated_code"
+    },
+    {
+      "pattern": "exec",
+      "blind_spot_kind": "generated_code"
+    },
+    {
+      "pattern": "compile",
+      "blind_spot_kind": "generated_code"
+    },
+    {
+      "pattern": "subprocess.*",
+      "blind_spot_kind": "child_process"
+    },
+    {
+      "pattern": "os.system",
+      "blind_spot_kind": "child_process"
+    },
+    {
+      "pattern": "os.popen",
+      "blind_spot_kind": "child_process"
+    },
+    {
+      "pattern": "os.execv",
+      "blind_spot_kind": "child_process"
+    },
+    {
+      "pattern": "os.execvp",
+      "blind_spot_kind": "child_process"
+    },
+    {
+      "pattern": "multiprocessing.*",
+      "blind_spot_kind": "child_process"
+    },
+    {
+      "pattern": "ctypes.*",
+      "blind_spot_kind": "native_extension"
+    },
+    {
+      "pattern": "cffi.*",
+      "blind_spot_kind": "native_extension"
+    },
+    {
+      "pattern": "runpy.*",
+      "blind_spot_kind": "dynamic_import"
+    }
+  ]
+}

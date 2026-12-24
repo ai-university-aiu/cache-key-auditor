@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "framework_profiles",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "profiles"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "profiles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "framework_name",
+          "environment_in_key",
+          "key_is_user_written",
+          "checked_against",
+          "checked_on"
+        ],
+        "properties": {
+          "framework_name": {
+            "type": "string"
+          },
+          "environment_in_key": {
+            "type": "boolean"
+          },
+          "key_is_user_written": {
+            "type": "boolean"
+          },
+          "checked_against": {
+            "type": "string"
+          },
+          "checked_on": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "sdk_added_requirements": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false
+}

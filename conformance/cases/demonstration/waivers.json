@@ -1,0 +1,1 @@
+{"waivers":[{"waiver_identifier":"log_time","rule_name":"clock_read","step_name":"filter_today","location_pattern":"*filter_today.py","owner":"data team","reason":"the date is passed by the scheduler in this example","expires_at":"2027-03-01"}]}

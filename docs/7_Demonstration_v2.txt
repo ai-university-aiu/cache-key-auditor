@@ -1,0 +1,67 @@
+Repository: cache-key-auditor - Version 2 - 2026-12-24
+
+DEMONSTRATION
+
+This document plans how cache_key_auditor will be shown.
+
+The first scan of the story was run and is recorded as a conformance case in conformance/cases/demonstration.
+
+TERMS USED IN THIS DOCUMENT
+
+• A stage is one step of a dvc.yaml pipeline.
+
+• A stale result is an old stored result that is reused although the right answer has changed.
+
+THE STORY TO SHOW
+
+A small pipeline has three stages named filter_today, train, and evaluate.
+
+• filter_today reads the current date and keeps only the rows of that date.
+
+• train imports a helper file that is not a declared dependency and shuffles without a seed.
+
+• evaluate reads only its declared files and is the control.
+
+The demonstration first shows the problem with the pipeline tool itself: the date changes, the declared inputs do not, and the old result would be reused.
+
+THE COMMANDS TO RUN
+
+• cache_key_auditor scan --pipeline dvc.yaml --source src --output_format text
+
+• cache_key_auditor list_blind_spots
+
+• cache_key_auditor scan --pipeline dvc.yaml --source src --waiver_file waivers.json --current_date 2027-01-15
+
+INTENDED RESULTS
+
+• The first scan ends with exit code 1 and names a clock read in filter_today, an undeclared local import in train, and an unseeded random use in train, each with file and line.
+
+• evaluate has no hazard.
+
+• After the date is declared as a parameter, the seed fixed, and the helper added to the dependencies, the scan reports no_hazard_found with exit code 0 and still prints the blind spots.
+
+• A waiver for a harmless clock read keeps the hazard visible and marked as waived.
+
+• A step written as a shell script is reported as unscanned, and the verdict is incomplete_scan.
+
+AN HONEST ENDING
+
+The demonstration closes with one hidden input the tool cannot find, such as a value read by a library through its own settings file, to show that no hazard found is not proof of safety.
+
+HOW A SKEPTIC REPEATS IT
+
+The example pipeline, the waiver file, and the expected reports will be shipped in the conformance folder, and the commands run with no account and no network.
+
+MEASURES TO REPORT
+
+The demonstration will report the success measures of the Definition as counts of planted hazards found, control steps quiet, and unscanned items listed.
+
+WHAT THE RECORDED RUN SHOWS
+
+• The stages are filter_today, train, evaluate, and report, and report is a shell script.
+
+• The first scan ends with exit code 1 and reports a clock read in filter_today, an undeclared helper file and an unseeded shuffle in train, nothing for evaluate, and the shell script as unscanned.
+
+• The waiver file in that folder sets the clock read aside until 2027-03-01, and the hazard stays visible.
+
+• Run from inside that folder: cache_key_auditor scan --pipeline dvc.yaml --source src --output_format text

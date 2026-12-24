@@ -1,0 +1,36 @@
+[package]
+name = "cache_key_auditor"
+version = "0.1.0"
+edition = "2024"
+description = "Reports what each cached pipeline step appears to read that its cache key does not cover."
+license = "Apache-2.0"
+repository = "https://github.com/ai-university-aiu/cache-key-auditor"
+
+[lib]
+name = "cache_key_auditor"
+path = "src/lib.rs"
+
+[[bin]]
+name = "cache_key_auditor"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.6", features = ["derive"] }
+futures = { version = "0.3", default-features = false, features = ["std"], optional = true }
+jsonschema = { version = "0.67", default-features = false }
+object_store = { version = "0.13", default-features = false, features = ["gcp", "aws", "azure"], optional = true }
+rustpython-parser = "0.4.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml_ng = "0.10"
+tokio = { version = "1", features = ["rt"], optional = true }
+
+[dev-dependencies]
+base64 = "0.22"
+tokio = { version = "1", features = ["rt"] }
+object_store = "0.13"
+proptest = "1"
+
+
+[features]
+cloud_storage = ["dep:object_store", "dep:tokio", "dep:futures"]

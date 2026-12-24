@@ -1,0 +1,37 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: features-
+spec:
+  templates:
+  - name: build-features
+    memoize:
+      key: "{{inputs.parameters.day}}"
+    inputs:
+      parameters:
+      - name: day
+      - name: window
+    script:
+      image: python:3.12
+      command: [python]
+      env:
+      - name: REGION
+        value: north
+      source: |
+        import os
+        import numpy as np
+        region = os.environ.get("REGION")
+        generator = np.random.default_rng()
+        from transformers import AutoModel
+        AutoModel.from_pretrained("bert-base-uncased")
+  - name: shell-step
+    memoize:
+      key: fixed
+    script:
+      image: alpine@sha256:1111111111111111111111111111111111111111111111111111111111111111
+      command: [sh]
+      source: date
+  - name: never-cached
+    container:
+      image: python:3.12
+      command: [python, gone.py]

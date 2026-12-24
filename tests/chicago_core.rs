@@ -1,0 +1,313 @@
+// Import the shared helpers - Purpose: Build projects and run the program
+mod common;
+// Import the helpers by name - Purpose: Short calls
+use common::{project, rules_of, run, scan_script, ONE_STAGE};
+
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// Plant one hazard of each code kind - Purpose: Each is found on its line
+fn every_planted_code_hazard_is_found() {
+    // Pair code with the rule expected - Purpose: One case per rule family
+    let cases = [
+        // Plant code for clock_read - Purpose: That rule must report it
+        ("import time\nx = time.time()\n", "clock_read"),
+        // Plant code for clock_format_now - Purpose: That rule must report it
+        ("import time\nx = time.strftime('%Y')\n", "clock_format_now"),
+        // Plant code for environment_read - Purpose: That rule must report it
+        ("import os\nx = os.environ['A']\n", "environment_read"),
+        // Plant code for environment_read - Purpose: That rule must report it
+        ("import os\nx = dict(os.environ)\n", "environment_read"),
+        // Plant code for file_read - Purpose: That rule must report it
+        ("x = open('other.csv').read()\n", "file_read"),
+        // Plant a path object opened directly - Purpose: A common read form
+        ("from pathlib import Path\nx = Path('cfg.json').open()\n", "path_object_read"),
+        // Plant code for path_object_read - Purpose: That rule must report it
+        ("from pathlib import Path\nx = Path('cfg') / 'a'\ny = x.read_text()\n", "path_object_read"),
+        // Plant code for external_address - Purpose: That rule must report it
+        ("import requests\nrequests.get('https://example.com')\n", "external_address"),
+        // Plant code for external_address - Purpose: That rule must report it
+        ("import pandas as pd\npd.read_csv('s3://bucket/table.csv')\n", "external_address"),
+        // Plant code for floating_reference - Purpose: That rule must report it
+        ("from datasets import load_dataset\nload_dataset('squad', revision='main')\n", "floating_reference"),
+        // Plant code for numpy_random_unseeded - Purpose: That rule must report it
+        ("import numpy as np\nnp.random.shuffle([1])\n", "numpy_random_unseeded"),
+        // Plant code for torch_random_unseeded - Purpose: That rule must report it
+        ("import torch\ntorch.randn(3)\n", "torch_random_unseeded"),
+        // Plant code for tensorflow_random_unseeded - Purpose: That rule must report it
+        ("import tensorflow as tf\ntf.random.normal([1])\n", "tensorflow_random_unseeded"),
+        // Plant code for generator_without_seed - Purpose: That rule must report it
+        ("import random\nr = random.Random()\n", "generator_without_seed"),
+        // Plant code for estimator_without_random_state - Purpose: That rule must report it
+        ("from sklearn.model_selection import train_test_split\ntrain_test_split([1])\n", "estimator_without_random_state"),
+        // Plant code for shuffled_folds_without_random_state - Purpose: That rule must report it
+        ("from sklearn.model_selection import KFold\nKFold(shuffle=True)\n", "shuffled_folds_without_random_state"),
+        // Plant code for data_sample_without_random_state - Purpose: That rule must report it
+        ("frame = load()\nframe.sample(n=3)\n", "data_sample_without_random_state"),
+        // Plant code for unseedable_random - Purpose: That rule must report it
+        ("import secrets\nsecrets.token_hex()\n", "unseedable_random"),
+    ];
+    // Check each case - Purpose: Exactly the expected rule
+    for (code, rule) in cases {
+        // Scan it - Purpose: Real readers and rules
+        let (exit, report) = scan_script(code);
+        // Expect one hazard - Purpose: No extra noise
+        assert_eq!(rules_of(&report), [rule], "{code}");
+        // Expect the finding code - Purpose: Exit one
+        assert_eq!(exit, 1, "{code}");
+        // Expect the last read's line - Purpose: Point at the place
+        assert_eq!(report["hazards"][0]["line_number"], code.lines().count(), "{code}");
+    }
+}
+
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// Plant a covered twin of each kind - Purpose: Controls stay quiet
+fn covered_controls_stay_quiet() {
+    // List look alike code that is covered - Purpose: Each must pass
+    let cases = [
+        // Cover timers and a given time - Purpose: Must stay quiet
+        "import time\nx = time.perf_counter()\ny = time.strftime('%Y', (2026,1,1,0,0,0,0,0,0))\n",
+        // Cover a declared file - Purpose: Must stay quiet
+        "x = open('data/rows.csv').read()\n",
+        // Cover write modes - Purpose: Must stay quiet
+        "from pathlib import Path\nx = open('anything.txt', 'w')\nx = open('more.txt', mode='a')\nPath('out').open('w')\n",
+        // Cover a path inside a declared folder - Purpose: Must stay quiet
+        "from pathlib import Path\nx = (Path('data') / 'a').read_bytes()\n",
+        // Cover a joined declared path - Purpose: Must stay quiet
+        "import os\nx = open(os.path.join('data', 'a.csv'))\n",
+        // Cover a fixed revision - Purpose: Must stay quiet
+        "from datasets import load_dataset\nload_dataset('squad', revision='0123456789012345678901234567890123456789')\n",
+        // Cover a seeded generator - Purpose: Must stay quiet
+        "import random\nrandom.seed(7)\nrandom.shuffle([1])\n",
+        // Cover seeded arrays and generators - Purpose: Must stay quiet
+        "import numpy as np\nnp.random.seed(1)\nnp.random.rand(2)\nnp.random.default_rng(3)\nnp.random.default_rng(seed=3)\n",
+        // Cover a given random_state - Purpose: Must stay quiet
+        "from sklearn.model_selection import train_test_split\ntrain_test_split([1], random_state=0)\n",
+        // Cover an environment write - Purpose: Must stay quiet
+        "import os\nos.environ['A'] = 'b'\n",
+    ];
+    // Check each case - Purpose: Nothing reported
+    for code in cases {
+        // Scan it - Purpose: Real readers and rules
+        let (exit, report) = scan_script(code);
+        // Expect no hazard - Purpose: Covered
+        assert_eq!(rules_of(&report), Vec::<String>::new(), "{code}");
+        // Expect success - Purpose: Exit zero
+        assert_eq!((exit, report["verdict"].as_str()), (0, Some("no_hazard_found")), "{code}");
+    }
+}
+
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// A renamed import and a renamed function are followed - Purpose: Name resolution
+fn renamed_clock_reads_are_found() {
+    // Use two kinds of rename - Purpose: Import as and assignment
+    let (_, report) = scan_script("from datetime import datetime as moment\nimport datetime as d\nnow = moment.now\nnow()\nd.date.today()\n");
+    // Expect both - Purpose: Real names
+    assert_eq!(rules_of(&report), ["clock_read", "clock_read"]);
+}
+
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// A helper imported by a step is scanned too - Purpose: Local import following
+fn helper_files_are_followed_and_must_be_declared() {
+    // The helper reads the clock and is not a dependency - Purpose: Two hazards
+    let folder = project(&[("dvc.yaml", ONE_STAGE), ("src/step.py", "from tools import stamp\n"), ("src/tools/__init__.py", ""), ("src/tools/stamp.py", "import time\ntime.time()\n")]);
+    // Scan it - Purpose: JSON
+    let (exit, out, _) = run(&folder, &["scan", "--pipeline", "dvc.yaml", "--source", "src"]);
+    // Read the report - Purpose: Assertions
+    let report: serde_json::Value = serde_json::from_str(&out).unwrap();
+    // Two undeclared files and one clock read - Purpose: All named
+    assert_eq!(rules_of(&report), ["undeclared_local_import", "undeclared_local_import", "clock_read"]);
+    // A finding - Purpose: Exit one
+    assert_eq!(exit, 1);
+}
+
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// Things that cannot be scanned are never clean - Purpose: Incomplete scans
+fn unscannable_steps_are_named() {
+    // Broken code, a shell step, a missing script and a templated stage - Purpose: Four reasons
+    let definition = "stages:\n  a:\n    cmd: python src/bad.py\n    deps: [src/bad.py]\n  b:\n    cmd: bash run.sh\n    deps: [run.sh]\n  c:\n    cmd: python gone.py\n    deps: [gone.py]\n  d:\n    foreach: [1]\n    do:\n      cmd: python x.py\n";
+    // Make the project - Purpose: One broken file
+    let folder = project(&[("dvc.yaml", definition), ("src/bad.py", "def (:\n")]);
+    // Scan it - Purpose: Text form
+    let (exit, out, _) = run(&folder, &["scan", "--pipeline", "dvc.yaml", "--source", "src", "--output_format", "text"]);
+    // Expect the incomplete verdict and code one - Purpose: Not clean
+    assert!(exit == 1 && out.starts_with("verdict: incomplete_scan"), "{out}");
+    // Expect each reason - Purpose: Named
+    for reason in ["unparseable", "not_python", "source_not_found", "templated_stage"] { assert!(out.contains(reason), "{reason}: {out}"); }
+}
+
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// Analyzed code is never run - Purpose: Static only
+fn analyzed_code_never_runs() {
+    // Plant code that would make a marker - Purpose: Import time side effect
+    let folder = project(&[("dvc.yaml", ONE_STAGE), ("src/step.py", "open('marker', 'w').write('ran')\n")]);
+    // Scan it - Purpose: Read only
+    run(&folder, &["scan", "--pipeline", "dvc.yaml", "--source", "src"]);
+    // No marker appeared - Purpose: Nothing executed
+    assert!(!folder.join("marker").exists() && !folder.join("src/marker").exists());
+}
+
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// Cannot see entries are listed and can fail the run - Purpose: Honest reporting
+fn hidden_behavior_is_listed_and_strictness_fails_it() {
+    // A dynamic import - Purpose: Unknown module
+    let folder = project(&[("dvc.yaml", ONE_STAGE), ("src/step.py", "import importlib\nimportlib.import_module(name)\n")]);
+    // Scan normally - Purpose: Clean but listed
+    let (exit, out, _) = run(&folder, &["scan", "--pipeline", "dvc.yaml", "--source", "src"]);
+    // Expect listing and success - Purpose: Default
+    assert!(exit == 0 && out.contains("\"dynamic_import\""));
+    // Scan strictly - Purpose: Exit one
+    assert_eq!(run(&folder, &["scan", "--pipeline", "dvc.yaml", "--source", "src", "--fail_on_cannot_see"]).0, 1);
+}
+
+// Define a waiver file with a chosen expiry and owner - Purpose: Shared by waiver tests
+fn waiver(expires: &str, owner: &str) -> String {
+    // Build the JSON - Purpose: One clock read waiver
+    format!("{{\"waivers\":[{{\"waiver_identifier\":\"w1\",\"rule_name\":\"clock_read\",\"step_name\":\"step\",\"location_pattern\":\"*step.py\",\"owner\":\"{owner}\",\"reason\":\"timing only\",\"expires_at\":\"{expires}\"}}]}}")
+}
+
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// Waivers hide nothing, expire, and need an owner - Purpose: Waive in the open
+fn waiver_rules_are_enforced() {
+    // Run one waiver on a fixed date - Purpose: Reproducible
+    let go = |file: &str| { let folder = project(&[("dvc.yaml", ONE_STAGE), ("src/step.py", "import time\ntime.time()\n"), ("w.json", file)]); run(&folder, &["scan", "--pipeline", "dvc.yaml", "--source", "src", "--waiver_file", "w.json", "--current_date", "2027-01-15"]) };
+    // A valid waiver passes and stays visible - Purpose: Marked
+    let (exit, out, _) = go(&waiver("2027-02-01", "team"));
+    // Check both - Purpose: Waived and listed
+    assert!(exit == 0 && out.contains("\"waived\": true") && out.contains("\"w1\""), "{out}");
+    // An expired waiver is a finding - Purpose: Void
+    let (exit, out, _) = go(&waiver("2027-01-14", "team"));
+    // Check the listing - Purpose: Named
+    assert!(exit == 1 && out.contains("\"waived\": false"));
+    // Ownerless, blank, too far and impossible dates are refused - Purpose: Schema errors
+    for bad in [waiver("2027-02-01", ""), waiver("2027-02-01", " "), waiver("2029-01-01", "team"), waiver("2027-02-30", "team")] { assert_eq!(go(&bad).0, 2, "{bad}"); }
+}
+
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// Each failure has its exit code and a JSON error - Purpose: The contract
+fn exit_codes_separate_the_failures() {
+    // A project with several bad inputs - Purpose: One folder
+    let folder = project(&[("dvc.yaml", ONE_STAGE), ("src/step.py", "x=1\n"), ("twice.yaml", "stages:\n  a: {cmd: x}\n  a: {cmd: y}\n"), ("other.yaml", "hello: 1\n"), ("twice.json", "{\"ignore_patterns\":[],\"ignore_patterns\":[]}"), ("unknown.json", "{\"surprise\":1}")]);
+    // Pair arguments with codes - Purpose: Table
+    for (extra, pipeline, source, code) in [(vec![], "twice.yaml", "src", 2), (vec![], "other.yaml", "src", 2), (vec![], "gone.yaml", "src", 3), (vec![], "dvc.yaml", "gone", 3), (vec!["--configuration", "twice.json"], "dvc.yaml", "src", 2), (vec!["--configuration", "unknown.json"], "dvc.yaml", "src", 2), (vec!["--rules", "gone.json"], "dvc.yaml", "src", 3), (vec!["--rules", "unknown.json"], "dvc.yaml", "src", 2), (vec!["--current_date", "soon"], "dvc.yaml", "src", 2), (vec!["--out", "no/such/place"], "dvc.yaml", "src", 3)] {
+        // Build the arguments - Purpose: Scan plus extras
+        let arguments: Vec<&str> = ["scan", "--pipeline", pipeline, "--source", source].into_iter().chain(extra).collect();
+        // Run it - Purpose: Capture
+        let (exit, out, err) = run(&folder, &arguments);
+        // Check code, silence and error form - Purpose: Never a half report
+        assert!(exit == code && out.is_empty() && err.contains("\"error_code\""), "{arguments:?} {exit} {err}");
+    }
+    // A mistaken option is code two and help is success - Purpose: Parser behavior
+    assert_eq!((run(&folder, &["scan", "--nonsense"]).0, run(&folder, &["--help"]).0), (2, 0));
+}
+
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// Cloud addresses are refused by the default build - Purpose: Local by default
+#[cfg(not(feature = "cloud_storage"))]
+// Define the refusal check - Purpose: Only the default build has no cloud code
+fn default_build_refuses_cloud_addresses() {
+    // Try each form - Purpose: Exit three
+    for at in ["gs://b/dvc.yaml", "s3://b/dvc.yaml", "abfss://c@a.dfs.core.windows.net/dvc.yaml"] { assert_eq!(run(&project(&[]), &["scan", "--pipeline", at, "--source", "src"]).0, 3); }
+}
+
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// Size limits, ignore patterns and the step source map work - Purpose: Configuration
+fn configuration_settings_apply() {
+    // A large file and a mapped step - Purpose: Small limit
+    let folder = project(&[("dvc.yaml", "stages:\n  step:\n    cmd: ./run\n    deps: [data]\n"), ("src/step.py", "import time\ntime.time()\n"), ("small.json", "{\"maximum_file_bytes\":5,\"step_source_map\":{\"step\":\"step.py\"}}"), ("map.json", "{\"step_source_map\":{\"step\":\"step.py\"}}"), ("ignore.json", "{\"ignore_patterns\":[\"st*\"],\"step_source_map\":{\"step\":\"step.py\"}}")]);
+    // Run with a configuration - Purpose: Text output
+    let go = |name: &str| run(&folder, &["scan", "--pipeline", "dvc.yaml", "--source", "src", "--configuration", name, "--output_format", "text"]).1;
+    // Too large is listed - Purpose: Bounded
+    assert!(go("small.json").contains("file_too_large"));
+    // The mapped file is scanned - Purpose: Found
+    assert!(go("map.json").contains("clock_read"));
+    // An ignored file is not found - Purpose: Said so
+    assert!(go("ignore.json").contains("source_not_found"));
+}
+
+// Mark as a test - Purpose: Run by cargo
+#[cfg(unix)]
+// Run it as a test - Purpose: Links exist on these systems
+#[test]
+// A link in the source folder is not followed - Purpose: Stay inside
+fn symbolic_links_are_not_followed() {
+    // Link the script to a file outside - Purpose: Escape attempt
+    let folder = project(&[("dvc.yaml", ONE_STAGE), ("outside.py", "import time\ntime.time()\n")]);
+    // Make the link - Purpose: Inside the source folder
+    std::os::unix::fs::symlink(folder.join("outside.py"), folder.join("src/step.py")).unwrap();
+    // Scan it - Purpose: Listed
+    let (exit, out, _) = run(&folder, &["scan", "--pipeline", "dvc.yaml", "--source", "src"]);
+    // Expect the reason and no clock read - Purpose: Not read
+    assert!(exit == 1 && out.contains("symbolic_link") && !out.contains("clock_read"), "{out}");
+}
+
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// Hostile nesting and expansion are refused without a crash - Purpose: Untrusted input
+fn hostile_inputs_do_not_crash() {
+    // Very deep and very long expressions - Purpose: Listed as unscanned
+    for code in [format!("x = {}1{}\n", "(".repeat(5000), ")".repeat(5000)), format!("x = {}1\n", "-".repeat(100_000)), format!("x = 1{}\n", "+1".repeat(100_000))] { let (exit, report) = scan_script(&code); assert_eq!((exit, report["unscanned_items"][0]["reason"].as_str()), (1, Some("too_deeply_nested"))); }
+    // A YAML alias expansion - Purpose: Refused as malformed
+    let mut bomb = String::from("a0: &a0 [1,1,1,1,1,1,1,1,1,1]\n");
+    // Each level repeats the one before - Purpose: Exponential
+    for level in 1..9 { bomb.push_str(&format!("a{level}: &a{level} [{}]\n", vec![format!("*a{}", level - 1); 10].join(","))); }
+    // Scan it - Purpose: Schema error
+    assert_eq!(run(&project(&[("dvc.yaml", &bomb)]), &["scan", "--pipeline", "dvc.yaml", "--source", "src"]).0, 2);
+    // Deep YAML nesting - Purpose: Schema error
+    assert_eq!(run(&project(&[("dvc.yaml", &"[".repeat(100_000))]), &["scan", "--pipeline", "dvc.yaml", "--source", "src"]).0, 2);
+}
+
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// Secrets in matched text are masked - Purpose: Reports must not leak
+fn secrets_are_masked_in_reports() {
+    // Read an address with a password and a key - Purpose: Both forms
+    let (_, report) = scan_script("import requests\nrequests.get('https://user:hunter2@example.com/a?key=abc123')\n");
+    // Neither value appears - Purpose: Masked
+    let text = report.to_string();
+    // Check both - Purpose: Hidden
+    assert!(!text.contains("hunter2") && !text.contains("abc123"), "{text}");
+}
+
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// The other commands work and write files - Purpose: Full interface
+fn listing_validation_and_output_commands_work() {
+    // A small project - Purpose: One script
+    let folder = project(&[("dvc.yaml", ONE_STAGE), ("src/step.py", "x=1\n"), ("broken.json", "{}")]);
+    // Blind spots - Purpose: Always available
+    assert!(run(&folder, &["list_blind_spots"]).1.contains("child processes"));
+    // Rules - Purpose: Every rule has a line
+    assert_eq!(run(&folder, &["list_rules"]).1.lines().count(), 21);
+    // Write a report to a file - Purpose: The out option
+    assert_eq!(run(&folder, &["scan", "--pipeline", "dvc.yaml", "--source", "src", "--out", "r.json", "--log_level", "info"]).0, 0);
+    // Validate it - Purpose: Matches
+    assert_eq!(run(&folder, &["validate_document", "--document", "r.json", "--schema", "audit_report"]).0, 0);
+    // A wrong document and an unknown schema - Purpose: Code two
+    assert_eq!((run(&folder, &["validate_document", "--document", "broken.json", "--schema", "audit_report"]).0, run(&folder, &["validate_document", "--document", "r.json", "--schema", "nothing"]).0), (2, 2));
+    // SARIF has the version - Purpose: Readable by review systems
+    assert!(run(&folder, &["scan", "--pipeline", "dvc.yaml", "--source", "src", "--output_format", "sarif"]).1.contains("\"2.1.0\""));
+}
+
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// Data version control settings change what is scanned - Purpose: Caching state and parameters
+fn caching_states_and_parameters_are_honored() {
+    // An always changed stage and a stage without inputs are not cached - Purpose: Nothing stale
+    let definition = "stages:\n  a:\n    cmd: python src/step.py\n    deps: [src/step.py]\n    always_changed: true\n  b:\n    cmd: python src/step.py\n  c:\n    cmd: python src/seeded.py\n    deps: [src/seeded.py]\n    params: [seed]\n";
+    // The seeded script reads the parameter file - Purpose: Declared by the parameter
+    let folder = project(&[("dvc.yaml", definition), ("src/step.py", "import time\ntime.time()\n"), ("src/seeded.py", "open('params.yaml').read()\n")]);
+    // Scan it - Purpose: Clean
+    let (exit, out, _) = run(&folder, &["scan", "--pipeline", "dvc.yaml", "--source", "src"]);
+    // Two disabled steps and no hazard - Purpose: Correct states
+    assert!(exit == 0 && out.matches("\"disabled\"").count() == 2, "{out}");
+}
