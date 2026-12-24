@@ -1,0 +1,223 @@
+Repository: cache-key-auditor - Version 1 - 2026-12-24
+
+DEFINITION
+
+This document is the Vision Document of cache_key_auditor, written in the Definition phase of the Definition, Specification, Pseudocode, Architecture, Refinement, Completion, and Demonstration (DSPARCD) method.
+
+A phase is one stage of that method, and each phase produces one written document.
+
+THE ESSENCE IN ONE SENTENCE
+
+cache_key_auditor reads a pipeline definition and the code of its steps, and reports for each step the things the code appears to read that the cache key of that step does not cover, together with a list of what the tool cannot see.
+
+TERMS USED IN THIS DOCUMENT
+
+• A pipeline is a chain of steps that prepares data and trains a machine learning model.
+
+• A step is one unit of that chain, such as filtering data or training.
+
+• Caching means reusing the stored result of a step instead of running the step again.
+
+• A cache key is the short code computed from the declared inputs of a step, and the old result is reused when the code has not changed.
+
+• A declared input is anything the pipeline definition says the step depends on, such as a file, a setting, or a container image.
+
+• A hidden input is something that can change the right answer of a step but is not a declared input.
+
+• Static analysis means reading code as text without running it.
+
+• A hazard is one place in one step where a hidden input appears to be read.
+
+WHAT IT IS
+
+• A small command-line program and library, written once in the Rust programming language.
+
+• A reader of pipeline definitions in the forms of Kubeflow Pipelines files, Argo Workflows files, Data Version Control (DVC) dvc.yaml files, and Python pipeline files.
+
+• A static scanner of step code for reads of the clock, the environment, external addresses, mutable paths, floating tags, unseeded random numbers, unpinned libraries, and undeclared local files.
+
+• A comparer that sets each such read against the declared inputs of the same step.
+
+• An honest reporter that always lists its blind spots, meaning the things static analysis cannot see.
+
+WHAT IT IS NOT
+
+• It does not run pipelines, steps, or any code it reads.
+
+• It does not prove that a cache is safe, and it never uses the word safe as a verdict.
+
+• It does not compute, change, or clear any cache key or cache.
+
+• It does not fingerprint results or compare outputs of runs.
+
+• It is not a general code style checker, and it never edits the files it reads.
+
+• It is not a machine learning model, and it has no learned or hidden weights.
+
+• It is not tied to any cloud and requires no vendor account.
+
+GUIDING PRINCIPLES
+
+• principle_never_call_unseen_clean - anything the tool could not read or understand is reported and is never counted as free of hazards.
+
+• principle_explain_every_hazard - every hazard names the step, the file, the line, the rule, and the reason the declared inputs do not cover it.
+
+• principle_static_only - the tool parses and never executes.
+
+• principle_same_input_same_answer - the same input produces byte-for-byte the same report on every platform.
+
+• principle_waive_in_the_open - a hazard may be set aside only by a written waiver with an owner, a reason, and an expiry date, and it stays visible.
+
+• principle_every_platform_equal - the user's own machines, Google Cloud Platform (GCP), Amazon Web Services (AWS), and Microsoft Azure receive equal treatment, and none is required.
+
+• principle_stand_alone - the tool shares no code with any other tool and needs none in order to run.
+
+WHO IT IS FOR AND THE PROBLEM IT SOLVES
+
+The audience is pipeline authors, machine learning engineers, and the owners who answer for what a pipeline produces.
+
+A pipeline reuses an old result when the cache key has not changed.
+
+A step may also read the clock, an external table, an environment variable, a file that was never declared, or an unseeded random number.
+
+None of these is in the cache key, so the key stays the same while the right answer changes, and the pipeline reports success with an old result.
+
+For example, a step keeps only the rows dated today, and tomorrow the key is identical, so the filtered data of yesterday is reused.
+
+The plain question the tool helps answer is "what does this step read that its cache key does not know about?"
+
+SUCCESS MEASURES
+
+• success_measure_planted_hazards_found - on the shipped example pipelines, every planted hazard is reported with the correct step, rule, and line.
+
+• success_measure_controls_stay_quiet - on the shipped control steps that have no hidden input, no hazard is reported.
+
+• success_measure_nothing_silent - every file or step that cannot be scanned appears in the report by name.
+
+CONCEPT DECISIONS
+
+• Decision: compare what code reads with what the definition declares, rather than only listing suspicious calls.
+
+◦ Rejected alternative: a plain list of suspicious calls, which general code checkers can already produce.
+
+• Decision: read statically and never run.
+
+◦ Rejected alternative: trace the files a step opens while it runs, which needs data, compute, and trust in the code.
+
+• Decision: keep hazard rules as editable data.
+
+◦ Rejected alternative: build the list of risky calls into the program, so that each new library would need a new release.
+
+• Decision: always print the blind spot list, even when no hazard is found.
+
+◦ Rejected alternative: print a bare pass, which readers would take as proof.
+
+PRIOR-ART RECORD
+
+The record below was made on 2026-12-24, after an earlier proposal stage that reported about ten searches and about eleven pages.
+
+The verdict of the earlier stage was that nothing was found.
+
+The recheck changes that verdict to PARTIAL, as explained below.
+
+SEARCHES RUN IN THE RECHECK
+
+• static analysis tool detect hidden inputs that break ML pipeline step caching clock environment variables undeclared dependencies.
+
+• linter for Kubeflow / Argo pipeline components stale cache non-deterministic code datetime.now unseeded random check open source.
+
+• DVC pipeline undeclared dependency checker tool scan python imports missing deps dvc.yaml.
+
+• github cache key audit tool build step hermeticity checker trace file reads not in cache key.
+
+• arXiv 2026 stale reuse data pipeline caching replayed DVC pipelines static import scan.
+
+• flaky or cache poisoning Python tool detects impure functions reads environment time random for memoization caching static purity checker joblib.
+
+• Python purity linter memoization hidden inputs decorator checker pypi impure function detection 2026.
+
+• Kubeflow Pipelines caching hidden inputs component reads environment variable stale result tool to detect 2026.
+
+PAGES OPENED AND WHAT EACH SHOWED
+
+• https://pypi.org/project/fp-checker/ and its repository record at https://github.com/sotanengel/python-fp-checker.
+
+◦ This is an Apache-2.0 checker of Python functions that flags nondeterministic calls, direct input and output, and implicit dependencies, with text, JSON, and Static Analysis Results Interchange Format (SARIF) output.
+
+◦ The latest version read was 0.1.7, released 2026-03-21, marked as an early (alpha) release, and the repository was last pushed on 2026-09-05.
+
+◦ The pages showed no reading of pipeline definitions and no comparison with declared cache inputs.
+
+• The package record of mypy-pure on the Python Package Index and its repository at https://github.com/diegojromerolopez/mypy-pure.
+
+◦ This is an MIT licensed plugin that checks side effects in functions the author has marked as pure, version 0.2.2, uploaded 2025-12-12.
+
+◦ The web page itself failed to load, so the facts came from the machine-readable package record.
+
+• https://arxiv.org/html/2610.27672v1 and https://arxiv.org/abs/2610.27672, a paper dated 20 October 2026.
+
+◦ It replays 38,083 commits of 714 public DVC pipelines and reports stale reuse of 3.3 percent of commits under declared inputs, falling to 0.4 percent when local import closures are added.
+
+◦ It supplies prototype and analysis code as ancillary files with the preprint.
+
+◦ No software licence was stated, and the only licence shown was the arXiv distribution licence, so it is research code and not a released free tool.
+
+• https://nx.dev/docs/kb/sandboxing.
+
+◦ Nx sandboxing records undeclared file reads and writes while tasks run, and the page says it is an add-on of Nx Cloud, so it needs a vendor account.
+
+◦ The page did not say that it detects clock or environment reads.
+
+• https://github.com/KalyanReddyR06/CI-Pipeline-Reuse.
+
+◦ This is a prototype that checks undeclared artifact dependencies between build steps, with no licence found, and the page did not mention clock, environment, or random reads.
+
+• https://docs.zenml.io/concepts/steps_and_pipelines/advanced_features.
+
+◦ It says steps are cached on their code, inputs, and other factors.
+
+• https://www.kubeflow.org/docs/components/pipelines/user-guides/core-functions/caching/.
+
+◦ It says a result is reused for the same inputs and parameters, and it says nothing about hidden inputs.
+
+PAGES THAT FAILED AND CLAIMS NOT RECHECKED
+
+• https://nx.dev/docs/features/ci-features/sandboxing, https://docs.zenml.io/concepts/steps_and_pipelines/caching, and https://zenml.io/blog/why-pipeline-caching could not be read.
+
+• The earlier statement that a ZenML page says caching does not detect file system or external changes is UNVERIFIED in this recheck.
+
+• The descriptions of Dagster, Prefect, DVC, ZenML, Argo Workflows, and Metaflow as caching on declared inputs come from the earlier stage and were not all reopened.
+
+• FawltyDeps and deptry appeared in search results as checkers of undeclared software packages, and their own pages were not opened.
+
+VERDICT
+
+PARTIAL.
+
+The gap, in one sentence: no free tool found reads a machine learning pipeline definition and reports, for each cached step, which reads of clock, environment, external data, mutable paths, floating tags, randomness, and local code are not covered by the declared inputs of that step.
+
+No good existing free tool that does this job was found, so the seven documents were written.
+
+fp-checker covers part of the code pattern detection, so the Owner is asked whether to build this thin tool or to offer the missing comparison to an existing project.
+
+CONCEPTUAL OWNER
+
+The conceptual owner of cache_key_auditor is the Owner of the family of tools, as named in the constitution of the primitives.
+
+HOW THIS TOOL STANDS ALONE
+
+cache_key_auditor is fully independent and shares no library with any other tool.
+
+It resembles operation-fingerprint in spirit, because both concern what an operation depends on, but it scans for hidden inputs and fingerprints nothing.
+
+DEFINITION REFLECTION
+
+The concept would be proved wrong if most reported hazards are harmless and users waive them without reading, or if real stale results mostly come from causes no static reader can see.
+
+The hardest parts are the breadth of programming languages and libraries, and the rate of false alarms.
+
+Version 0.1.0 reads Python step code only, and says so for every step written in anything else.
+
+DEFINITION CHANGE LOG
+
+• Version 1, 2026-12-24: first version of the Definition.

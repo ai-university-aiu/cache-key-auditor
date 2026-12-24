@@ -1,0 +1,65 @@
+Repository: cache-key-auditor - Version 1 - 2026-12-24
+
+COMPLETION
+
+This document reports the honest status of cache_key_auditor.
+
+TERMS USED IN THIS DOCUMENT
+
+• A compatibility matrix is a table that states, for each platform and feature, whether it has been tested there.
+
+• NOT BUILT means that the item is planned and does not exist.
+
+WHAT EXISTS TODAY
+
+Nothing is built yet.
+
+Only the seven documents of the method exist.
+
+There is no code, no test, no rule file, no schema, no repository, no release, and no paper.
+
+No measurement has been made and no test has been run.
+
+The planned first version number is 0.1.0.
+
+STATUS BY ITEM
+
+• The scan command - NOT BUILT.
+
+• The list_blind_spots, list_rules, and validate_document commands - NOT BUILT.
+
+• The four pipeline definition readers - NOT BUILT.
+
+• The hazard rules and framework profiles - NOT BUILT.
+
+• Waivers and the JSON, text, and SARIF outputs - NOT BUILT.
+
+• The cloud adapters - NOT BUILT.
+
+• Client libraries - NOT BUILT.
+
+COMPATIBILITY MATRIX
+
+• User's own machines with open source software - not tested.
+
+• Google Cloud Platform - not tested.
+
+• Amazon Web Services - not tested.
+
+• Microsoft Azure - not tested.
+
+KNOWN LIMITS OF THE DESIGN
+
+• Static analysis can never be complete.
+
+• Only Python step code is planned for version 0.1.0.
+
+• What each framework puts into its cache key has not yet been confirmed from source.
+
+OPEN DECISIONS
+
+The open questions are listed with their owners in the Specification.
+
+WHAT REMAINS
+
+The Owner must admit the tool to the roster before it belongs to the family, and then the build follows the order in the Refinement.

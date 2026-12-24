@@ -1,0 +1,225 @@
+Repository: cache-key-auditor - Version 1 - 2026-12-24
+
+PSEUDOCODE
+
+This document gives the algorithm of every command of cache_key_auditor in English Readable Code (ERC), which is a formal notation that expresses logic as structured English sentences that can be mechanically translated into code.
+
+It is a stand-alone ERC specification, so it carries no Purpose clauses and no real programming-language code, and every function name begins with the name of the module that owns it.
+
+Names are lowercase snake_case, a block of several actions ends with its End sentence, and a one-action form stands alone as one sentence.
+
+THE COMMAND DISPATCHER
+
+Define a function called command_line_run with parameter arguments that performs the following operations:
+
+Call the function configuration_load with parameter arguments and store the result in settings.
+
+If settings is a configuration error, then return exit code two to the calling function.
+
+If the command name is equal to scan, then call the function audit_run_scan with parameter settings and store the result in exit_code.
+
+Else if the command name is equal to list_blind_spots, then call the function blind_spot_print_permanent_list with parameter settings and store the result in exit_code.
+
+Else if the command name is equal to list_rules, then call the function hazard_rule_print_list with parameter settings and store the result in exit_code.
+
+Else if the command name is equal to validate_document, then call the function schema_registry_validate_command with parameter settings and store the result in exit_code.
+
+Otherwise, set exit_code to two.
+
+If any step above stopped with an unexpected internal fault, then set exit_code to four.
+
+Return exit_code to the calling function.
+
+End the function definition.
+
+THE SCAN
+
+Define a function called audit_run_scan with parameter settings that performs the following operations:
+
+Call the function hazard_rule_load with parameter settings and store the result in rule_set.
+
+Call the function waiver_load with parameter settings and store the result in waiver_list.
+
+Call the function pipeline_reader_read with parameter the pipeline location in settings and store the result in pipeline_model.
+
+If any of the three calls gave a read error, then return exit code three to the calling function.
+
+If any of the three calls gave a schema error, then return exit code two to the calling function.
+
+Create a list variable called hazard_records with initial value empty list.
+
+Create a list variable called unscanned_items with initial value empty list.
+
+Create a list variable called blind_spot_records with initial value empty list.
+
+For each step_record in pipeline_model, perform the following operations:
+
+If the caching_state of step_record is disabled, then note the step in the report as not cached and skip to the next iteration of the loop.
+
+Call the function source_locator_find_sources with parameters step_record and settings and store the result in source_units.
+
+If a source read failed, then return exit code three to the calling function.
+
+If source_units is empty, then add step_record to unscanned_items with the reason source_not_found.
+
+For each source_unit in source_units, call the function code_scanner_scan_unit with parameters source_unit, step_record, rule_set, hazard_records, unscanned_items, and blind_spot_records.
+
+Call the function definition_checker_check_step with parameters step_record, rule_set, and hazard_records.
+
+End the loop.
+
+Call the function waiver_apply with parameters hazard_records, waiver_list, and the current date from settings.
+
+Call the function audit_choose_verdict with parameters hazard_records and unscanned_items and store the result in verdict.
+
+Sort every list by step name, location, line number, and rule name.
+
+Call the function report_writer_write with parameters verdict, hazard_records, unscanned_items, blind_spot_records, and settings.
+
+If verdict is not equal to no_hazard_found, then return exit code one to the calling function.
+
+If any waiver has expired, then return exit code one to the calling function.
+
+If fail_on_cannot_see is true and blind_spot_records is not empty, then return exit code one to the calling function.
+
+Return exit code zero to the calling function.
+
+End the function definition.
+
+Define a function called audit_choose_verdict with parameters hazard_records and unscanned_items that performs the following operations:
+
+If any record in hazard_records is not waived, then return hazards_found to the calling function.
+
+If unscanned_items is not empty, then return incomplete_scan to the calling function.
+
+Return no_hazard_found to the calling function.
+
+End the function definition.
+
+READING THE PIPELINE
+
+Define a function called pipeline_reader_read with parameter location that performs the following operations:
+
+Call the function storage_adapter_read_bytes with parameter location and store the result in file_bytes.
+
+Call the function pipeline_reader_choose_framework with parameters location and file_bytes and store the result in framework_name.
+
+If framework_name is equal to unknown, then return a schema error to the calling function.
+
+Call the reader for framework_name, which is data_version_control_reader_parse, kubeflow_reader_parse, argo_reader_parse, or python_pipeline_reader_parse, and store the result in pipeline_model.
+
+Return pipeline_model to the calling function.
+
+End the function definition.
+
+FINDING THE CODE
+
+Define a function called source_locator_find_sources with parameters step_record and settings that performs the following operations:
+
+If step_record carries embedded source, then create source_units holding that source.
+
+Else if settings names a source file for the step in step_source_map, then create source_units holding that file.
+
+Otherwise, take the script or module named in command_text and look for it under the source folder.
+
+For each local import found in any unit of source_units, add the imported local file to source_units when it is not already there.
+
+Return source_units to the calling function.
+
+End the function definition.
+
+SCANNING THE CODE
+
+Define a function called code_scanner_scan_unit with parameters source_unit, step_record, rule_set, hazard_records, unscanned_items, and blind_spot_records that performs the following operations:
+
+If source_unit is larger than the maximum file size or is not Python, then add it to unscanned_items and return to the calling function.
+
+Call the function python_reader_parse with parameter source_unit and store the result in syntax_tree.
+
+If syntax_tree is a parse error, then add source_unit to unscanned_items with the reason unparseable and return to the calling function.
+
+Call the function name_resolver_build_table with parameter syntax_tree and store the result in name_table.
+
+Create a list variable called seeded_families with initial value empty list.
+
+For each node in syntax_tree in reading order, perform the following operations:
+
+Call the function name_resolver_full_name with parameters node and name_table and store the result in full_name.
+
+If node is a dynamic import, an eval, an exec, a subprocess call, or a call into a native library, then add a record to blind_spot_records.
+
+If full_name seeds a random number generator with a constant or a declared parameter, then add its family to seeded_families.
+
+For each rule in rule_set whose pattern matches node and full_name, perform the following operations:
+
+Call the function coverage_test_is_covered with parameters rule, node, step_record, and seeded_families and store the result in covered.
+
+If covered is false, then add a hazard record with the step, rule, location, line, matched text, and reason to hazard_records.
+
+End the loop.
+
+End the loop.
+
+If source_unit is a local imported file that the declared inputs and the framework profile do not include in the cache key, then add a hazard_undeclared_local_import record to hazard_records.
+
+End the function definition.
+
+DECIDING COVERAGE
+
+Define a function called coverage_test_is_covered with parameters rule, node, step_record, and seeded_families that performs the following operations:
+
+If the hazard kind of rule is hazard_clock_read, then return false to the calling function.
+
+If the hazard kind is hazard_environment_read, then return true when the variable name is a constant that appears in the environment settings of step_record, and false otherwise.
+
+If the hazard kind is hazard_mutable_path, then return true when the path is a constant inside a declared input path or is taken from a declared input artifact, and false otherwise.
+
+If the hazard kind is hazard_external_address, then return true when the reference holds a content digest, and false otherwise.
+
+If the hazard kind is hazard_floating_tag, then return true when the reference holds a digest or a fixed revision code, and false otherwise.
+
+If the hazard kind is hazard_unseeded_random, then return true when the generator family is in seeded_families and can be seeded, and false otherwise.
+
+Return false to the calling function.
+
+End the function definition.
+
+Define a function called definition_checker_check_step with parameters step_record, rule_set, and hazard_records that performs the following operations:
+
+If the image_reference of step_record has no digest, then add a hazard_floating_tag record to hazard_records.
+
+For each requirement in the package_requirements of step_record, add a hazard_unpinned_library record to hazard_records when the requirement does not name one exact version.
+
+End the function definition.
+
+WAIVERS
+
+Define a function called waiver_apply with parameters hazard_records, waiver_list, and current_date that performs the following operations:
+
+For each waiver in waiver_list, perform the following operations:
+
+If the waiver lacks an owner, a reason, or an expiry date, or the expiry date is too far in the future, then stop with a schema error.
+
+If the expiry date of waiver is earlier than current_date, then mark the waiver as expired and skip to the next iteration of the loop.
+
+Mark every hazard record that matches the rule, step, and location of the waiver as waived and record the waiver identifier.
+
+End the loop.
+
+End the function definition.
+
+THE BLIND SPOT LIST
+
+Define a function called blind_spot_print_permanent_list with parameter settings that performs the following operations:
+
+Print the permanent blind spots, namely dynamic imports, generated code, native extensions, child processes, contents of container images, behavior of external services, order of parallel work, randomness inside hardware arithmetic, and code outside the source folder.
+
+Return exit code zero to the calling function.
+
+End the function definition.
+
+TEST PLAN FOR THE PSEUDOCODE
+
+London School tests replace storage_adapter, the current date, and each reader with stand-in fakes to check audit_run_scan and its exit codes.
+
+Chicago School tests run the real readers, scanner, coverage tests, and waivers together on example pipelines and check the report.
