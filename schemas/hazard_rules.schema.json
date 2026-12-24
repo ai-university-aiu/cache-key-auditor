@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "hazard_rules",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "rule_set_version",
+    "rules"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "rule_set_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "rule_name",
+          "hazard_kind",
+          "match_patterns",
+          "coverage_test",
+          "explanation"
+        ],
+        "properties": {
+          "rule_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "hazard_kind": {
+            "enum": [
+              "hazard_clock_read",
+              "hazard_environment_read",
+              "hazard_external_address",
+              "hazard_mutable_path",
+              "hazard_floating_tag",
+              "hazard_unseeded_random",
+              "hazard_unpinned_library",
+              "hazard_undeclared_local_import",
+              "hazard_unkeyed_declared_input"
+            ]
+          },
+          "match_patterns": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "coverage_test": {
+            "enum": [
+              "never",
+              "environment_set",
+              "path_declared",
+              "reference_has_digest",
+              "reference_has_revision",
+              "generator_seeded",
+              "definition"
+            ]
+          },
+          "explanation": {
+            "type": "string"
+          },
+          "maximum_arguments": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "without_keyword": {
+            "type": "string"
+          },
+          "with_any_keyword": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "generator_family": {
+            "type": "string"
+          },
+          "path_from_receiver": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "seed_rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "pattern",
+          "generator_family"
+        ],
+        "properties": {
+          "pattern": {
+            "type": "string"
+          },
+          "generator_family": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "cannot_see_rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "pattern",
+          "blind_spot_kind"
+        ],
+        "properties": {
+          "pattern": {
+            "type": "string"
+          },
+          "blind_spot_kind": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

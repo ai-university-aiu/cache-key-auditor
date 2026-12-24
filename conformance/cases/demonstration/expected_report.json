@@ -1,0 +1,94 @@
+{
+  "schema_version": "1",
+  "tool_version": "0.1.0",
+  "rule_set_version": "starter-1",
+  "framework_name": "data_version_control",
+  "verdict": "hazards_found",
+  "steps": [
+    {
+      "step_name": "evaluate",
+      "caching_state": "enabled",
+      "source_units": [
+        "src/evaluate.py"
+      ]
+    },
+    {
+      "step_name": "filter_today",
+      "caching_state": "enabled",
+      "source_units": [
+        "src/filter_today.py"
+      ]
+    },
+    {
+      "step_name": "report",
+      "caching_state": "enabled",
+      "source_units": []
+    },
+    {
+      "step_name": "train",
+      "caching_state": "enabled",
+      "source_units": [
+        "src/train.py",
+        "src/helper.py"
+      ]
+    }
+  ],
+  "hazards": [
+    {
+      "step_name": "filter_today",
+      "rule_name": "clock_read",
+      "hazard_kind": "hazard_clock_read",
+      "location": "src/filter_today.py",
+      "line_number": 4,
+      "matched_text": "datetime.date.today",
+      "coverage_reason": "the current date or time is never part of a cache key",
+      "waived": false,
+      "waiver_reference": null
+    },
+    {
+      "step_name": "train",
+      "rule_name": "undeclared_local_import",
+      "hazard_kind": "hazard_undeclared_local_import",
+      "location": "src/helper.py",
+      "line_number": 0,
+      "matched_text": "helper.py",
+      "coverage_reason": "the cache key does not include this local source file",
+      "waived": false,
+      "waiver_reference": null
+    },
+    {
+      "step_name": "train",
+      "rule_name": "python_random_unseeded",
+      "hazard_kind": "hazard_unseeded_random",
+      "location": "src/train.py",
+      "line_number": 6,
+      "matched_text": "random.shuffle",
+      "coverage_reason": "no constant or declared seed is set before this draw",
+      "waived": false,
+      "waiver_reference": null
+    }
+  ],
+  "unscanned_items": [
+    {
+      "step_name": "report",
+      "location": "bash",
+      "reason": "not_python"
+    }
+  ],
+  "cannot_see": [],
+  "expired_waivers": [],
+  "permanent_blind_spots": [
+    "modules imported by a computed name",
+    "code generated while the step runs, including eval and exec",
+    "native extensions and compiled libraries",
+    "child processes",
+    "the contents of container images",
+    "what installed third party libraries read on their own, and calls that no rule names",
+    "the behavior of external services, including dates and tables named inside query text",
+    "the order of parallel work",
+    "randomness inside hardware arithmetic",
+    "code outside the source folder",
+    "step code in any language other than Python",
+    "the order in which code really runs, so a seed is judged by reading order"
+  ]
+}

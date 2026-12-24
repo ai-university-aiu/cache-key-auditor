@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "audit_report",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "tool_version",
+    "rule_set_version",
+    "framework_name",
+    "verdict",
+    "steps",
+    "hazards",
+    "unscanned_items",
+    "cannot_see",
+    "expired_waivers",
+    "permanent_blind_spots"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "tool_version": {
+      "type": "string"
+    },
+    "rule_set_version": {
+      "type": "string"
+    },
+    "framework_name": {
+      "type": "string"
+    },
+    "verdict": {
+      "enum": [
+        "no_hazard_found",
+        "hazards_found",
+        "incomplete_scan"
+      ]
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "step_name",
+          "caching_state",
+          "source_units"
+        ],
+        "properties": {
+          "step_name": {
+            "type": "string"
+          },
+          "caching_state": {
+            "enum": [
+              "enabled",
+              "disabled",
+              "unknown"
+            ]
+          },
+          "source_units": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "hazards": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "step_name",
+          "rule_name",
+          "hazard_kind",
+          "location",
+          "line_number",
+          "matched_text",
+          "coverage_reason",
+          "waived",
+          "waiver_reference"
+        ],
+        "properties": {
+          "step_name": {
+            "type": "string"
+          },
+          "rule_name": {
+            "type": "string"
+          },
+          "hazard_kind": {
+            "enum": [
+              "hazard_clock_read",
+              "hazard_environment_read",
+              "hazard_external_address",
+              "hazard_mutable_path",
+              "hazard_floating_tag",
+              "hazard_unseeded_random",
+              "hazard_unpinned_library",
+              "hazard_undeclared_local_import",
+              "hazard_unkeyed_declared_input"
+            ]
+          },
+          "location": {
+            "type": "string"
+          },
+          "line_number": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "matched_text": {
+            "type": "string"
+          },
+          "coverage_reason": {
+            "type": "string"
+          },
+          "waived": {
+            "type": "boolean"
+          },
+          "waiver_reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "unscanned_items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "step_name",
+          "location",
+          "reason"
+        ],
+        "properties": {
+          "step_name": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "cannot_see": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "blind_spot_kind",
+          "step_name",
+          "location",
+          "line_number",
+          "message"
+        ],
+        "properties": {
+          "blind_spot_kind": {
+            "type": "string"
+          },
+          "step_name": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "line_number": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "expired_waivers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "permanent_blind_spots": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,56 @@
+components:
+  comp-score:
+    executorLabel: exec-score
+    inputDefinitions:
+      artifacts:
+        dataset:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+      parameters:
+        seed:
+          parameterType: NUMBER_INTEGER
+        table_path:
+          parameterType: STRING
+  comp-clean:
+    executorLabel: exec-clean
+deploymentSpec:
+  executors:
+    exec-score:
+      container:
+        command:
+        - sh
+        - -c
+        - "python3 -m pip install --quiet 'kfp==2.14.3' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' 'pandas>=2' && \"$0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'python3 -m kfp.dsl.executor_main "$@"'
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import *\n\ndef score(dataset: Input[Dataset], seed: int, table_path: str):\n    import os\n    import random\n    import requests\n    region = os.environ['REGION']\n    mode = os.getenv('MODE')\n    random.seed(seed)\n    random.random()\n    rows = open(dataset.path).read()\n    extra = open(table_path).read()\n    requests.get('https://example.com/rates')\n    import helper\n"
+        env:
+        - name: MODE
+          value: fast
+        image: python:3.11
+    exec-clean:
+      container:
+        command:
+        - python3
+        - -c
+        - "import kfp\ndef clean():\n    return 1\n"
+        image: python@sha256:0000000000000000000000000000000000000000000000000000000000000000
+root:
+  dag:
+    tasks:
+      score:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-score
+      clean:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-clean
+      clean-uncached:
+        cachingOptions: {}
+        componentRef:
+          name: comp-clean

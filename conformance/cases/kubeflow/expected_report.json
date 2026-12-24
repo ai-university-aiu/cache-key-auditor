@@ -1,0 +1,114 @@
+{
+  "schema_version": "1",
+  "tool_version": "0.1.0",
+  "rule_set_version": "starter-1",
+  "framework_name": "kubeflow_pipelines",
+  "verdict": "hazards_found",
+  "steps": [
+    {
+      "step_name": "clean",
+      "caching_state": "enabled",
+      "source_units": [
+        "pipeline.yaml#exec-clean"
+      ]
+    },
+    {
+      "step_name": "clean-uncached",
+      "caching_state": "disabled",
+      "source_units": []
+    },
+    {
+      "step_name": "score",
+      "caching_state": "enabled",
+      "source_units": [
+        "pipeline.yaml#exec-score",
+        "src/helper.py"
+      ]
+    }
+  ],
+  "hazards": [
+    {
+      "step_name": "score",
+      "rule_name": "unpinned_library",
+      "hazard_kind": "hazard_unpinned_library",
+      "location": "pipeline.yaml",
+      "line_number": 24,
+      "matched_text": "pandas>=2",
+      "coverage_reason": "the package has no exact version",
+      "waived": false,
+      "waiver_reference": null
+    },
+    {
+      "step_name": "score",
+      "rule_name": "floating_image_tag",
+      "hazard_kind": "hazard_floating_tag",
+      "location": "pipeline.yaml",
+      "line_number": 32,
+      "matched_text": "python:3.11",
+      "coverage_reason": "the container image has no digest, so its content can change",
+      "waived": false,
+      "waiver_reference": null
+    },
+    {
+      "step_name": "score",
+      "rule_name": "environment_read",
+      "hazard_kind": "hazard_environment_read",
+      "location": "pipeline.yaml#exec-score",
+      "line_number": 11,
+      "matched_text": "environment variable REGION",
+      "coverage_reason": "the variable is not a fixed setting that the cache key covers",
+      "waived": false,
+      "waiver_reference": null
+    },
+    {
+      "step_name": "score",
+      "rule_name": "file_read",
+      "hazard_kind": "hazard_mutable_path",
+      "location": "pipeline.yaml#exec-score",
+      "line_number": 16,
+      "matched_text": "open of the path in parameter table_path",
+      "coverage_reason": "the path is not a declared input of the step",
+      "waived": false,
+      "waiver_reference": null
+    },
+    {
+      "step_name": "score",
+      "rule_name": "external_address",
+      "hazard_kind": "hazard_external_address",
+      "location": "pipeline.yaml#exec-score",
+      "line_number": 17,
+      "matched_text": "requests.get(\"https://example.com/rates\")",
+      "coverage_reason": "the content behind the address can change while the key stays the same",
+      "waived": false,
+      "waiver_reference": null
+    },
+    {
+      "step_name": "score",
+      "rule_name": "undeclared_local_import",
+      "hazard_kind": "hazard_undeclared_local_import",
+      "location": "src/helper.py",
+      "line_number": 0,
+      "matched_text": "helper.py",
+      "coverage_reason": "the cache key does not include this local source file",
+      "waived": false,
+      "waiver_reference": null
+    }
+  ],
+  "unscanned_items": [],
+  "cannot_see": [],
+  "expired_waivers": [],
+  "permanent_blind_spots": [
+    "modules imported by a computed name",
+    "code generated while the step runs, including eval and exec",
+    "native extensions and compiled libraries",
+    "child processes",
+    "the contents of container images",
+    "what installed third party libraries read on their own, and calls that no rule names",
+    "the behavior of external services, including dates and tables named inside query text",
+    "the order of parallel work",
+    "randomness inside hardware arithmetic",
+    "code outside the source folder",
+    "step code in any language other than Python",
+    "the order in which code really runs, so a seed is judged by reading order"
+  ]
+}

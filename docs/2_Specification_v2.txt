@@ -1,0 +1,227 @@
+Repository: cache-key-auditor - Version 2 - 2026-12-24
+
+SPECIFICATION
+
+This document is the Product Requirements Document of cache_key_auditor, and every requirement in it traces to a principle in the Definition document.
+
+Each requirement has a whole-word label, a priority on the MoSCoW scale (Must have, Should have, Could have, Won't have this time), and a check by which it can be judged.
+
+TERMS USED IN THIS DOCUMENT
+
+• JavaScript Object Notation (JSON) is a plain-text format for structured data.
+
+• YAML Ain't Markup Language (YAML) is a plain-text format for settings that uses indentation.
+
+• A JSON schema is a machine-checkable description of what a JSON file must contain.
+
+• A container image is a packaged copy of a program with everything it needs, and a tag is a movable label on it, while a digest is a fixed code computed from its content.
+
+• A seed is a starting number that makes a random number generator produce the same series again.
+
+• The Static Analysis Results Interchange Format (SARIF) is an open JSON format for findings from code checkers.
+
+• A waiver is a written, dated permission to set one finding aside.
+
+• An adapter is a thin piece of code that translates between the tool and one platform's services.
+
+SCOPE OF VERSION 0.1.0
+
+Version 0.1.0 contains every Must have requirement and every Should have requirement marked as included.
+
+Version 0.1.0 reads step code written in Python only.
+
+The prior-art recheck recorded in the Definition is repeated before the first release.
+
+THE DATA MODEL
+
+• pipeline_model is the common form of any pipeline definition, holding framework_name and a list of step_record items.
+
+• step_record holds step_name, caching_state (enabled, disabled, or unknown), declared_inputs, image_reference, package_requirements, command_text, and source_reference.
+
+• declared_inputs holds parameter_names, input_paths, environment_settings, and artifact_names.
+
+• hazard_rule holds rule_name, hazard_kind, match_patterns, coverage_test, and explanation.
+
+• hazard_record holds step_name, rule_name, hazard_kind, location, line_number, matched_text, coverage_reason, waived, and waiver_reference.
+
+• blind_spot_record holds blind_spot_kind, step_name (which may be empty), location, and message.
+
+• audit_report holds schema_version, tool_version, rule_set_version, verdict, steps, hazards, unscanned_items, and cannot_see, sorted so that output is stable, with no timestamp.
+
+• waiver_file holds waivers, each with waiver_identifier, rule_name, step_name, location_pattern, owner, reason, and expires_at.
+
+• configuration_file holds ignore_patterns, maximum_file_bytes, maximum_waiver_days, step_source_map, fail_on_cannot_see, and waiver_file_location.
+
+• error_response holds error_code, message, and details.
+
+THE HAZARD KINDS
+
+• hazard_clock_read - a read of the current date or time, which no declaration can cover.
+
+• hazard_environment_read - a read of an environment variable that is not a fixed value set in the step definition and included in the cache key by that framework.
+
+• hazard_external_address - a read from a web address, database, warehouse table, or object store whose content can change, unless the reference carries a content digest.
+
+• hazard_mutable_path - a read of a file or folder path that is not a declared input of the step and is not inside one.
+
+• hazard_floating_tag - a container image, model, or dataset reference without a fixed digest or fixed revision.
+
+• hazard_unseeded_random - use of a random number generator with no visible seed that is a constant or a declared parameter, and any use of a source that cannot be seeded.
+
+• hazard_unpinned_library - a package requirement without an exact version.
+
+• hazard_undeclared_local_import - a local source file used by the step, including the script the command names, that is not a declared input, where the framework's cache key does not include that file.
+
+• hazard_unkeyed_declared_input - a declared parameter or artifact that a hand written cache key, as in Argo Workflows memoization, leaves out.
+
+THE COMMANDS
+
+The program is named cache_key_auditor.
+
+• scan reads a pipeline definition and source folder and writes an audit_report.
+
+◦ Example: cache_key_auditor scan --pipeline pipeline.yaml --source components
+
+◦ Example: cache_key_auditor scan --pipeline dvc.yaml --source src --rules hazards.json
+
+◦ Options are --pipeline, --source, --rules, --configuration, --waiver_file, --current_date, --output_format (json, text, or sarif), --out, --fail_on_cannot_see, and --log_level.
+
+• list_blind_spots prints the permanent list of things the tool can never see.
+
+• list_rules prints the hazard rules in effect.
+
+• validate_document checks any JSON document of the tool against its published schema.
+
+THE VERDICTS AND EXIT CODES
+
+• The verdict no_hazard_found means no unwaived hazard and no unscanned item, and it does not mean the cache is safe.
+
+• The verdict hazards_found means at least one unwaived hazard.
+
+• The verdict incomplete_scan means no unwaived hazard but at least one step or file could not be scanned.
+
+• Exit code 0 means no_hazard_found.
+
+• Exit code 1 means a finding, which is hazards_found, incomplete_scan, an expired waiver, or a cannot-see entry when --fail_on_cannot_see is given.
+
+• Exit code 2 means a configuration or schema error, including a pipeline definition, rule file, or waiver file that is malformed.
+
+• Exit code 3 means an input that cannot be read.
+
+• Exit code 4 means an internal error.
+
+THE FUNCTIONAL REQUIREMENTS
+
+• requirement_scan_command (Must have, traces to principle_explain_every_hazard, checked by acceptance_report_is_valid) - scan writes a schema-valid audit_report.
+
+• requirement_dvc_input (Must have, traces to principle_static_only, checked by acceptance_dvc_cases) - dvc.yaml stages, their commands, dependencies, parameters, outputs, and frozen or always-changed settings are read.
+
+• requirement_kubeflow_input (Must have, traces to principle_static_only, checked by acceptance_kubeflow_cases) - compiled Kubeflow Pipelines YAML is read, including embedded component code where present and per task caching settings.
+
+• requirement_argo_input (Must have, traces to principle_static_only, checked by acceptance_argo_cases) - Argo Workflows YAML is read, including script templates and memoization settings.
+
+• requirement_python_pipeline_input (Should have, included, traces to principle_static_only, checked by acceptance_python_pipeline_cases) - Python files that declare components with decorators are read without being imported.
+
+• requirement_hazard_rules (Must have, traces to principle_explain_every_hazard, checked by acceptance_planted_hazards_found) - each hazard kind above is detected from editable rule data.
+
+• requirement_name_resolution (Must have, traces to principle_explain_every_hazard, checked by acceptance_renamed_import_found) - a call reached through a renamed import is detected under its real name.
+
+• requirement_local_import_following (Should have, included, traces to principle_never_call_unseen_clean, checked by acceptance_helper_file_hazard_found) - local files imported by a step are scanned too.
+
+• requirement_coverage_comparison (Must have, traces to principle_explain_every_hazard, checked by acceptance_declared_read_is_quiet) - a read covered by a declared input is not a hazard.
+
+• requirement_unscanned_reporting (Must have, traces to principle_never_call_unseen_clean, checked by acceptance_broken_file_is_unscanned) - unparseable code, non-Python code, and code that cannot be located are listed as unscanned.
+
+• requirement_cannot_see_list (Must have, traces to principle_never_call_unseen_clean, checked by acceptance_dynamic_import_listed) - dynamic imports, eval, generated code, native extensions, subprocess calls, and image contents are listed.
+
+• requirement_waivers (Must have, traces to principle_waive_in_the_open, checked by acceptance_waiver_rules_enforced) - a waiver needs an owner, a reason, and an expiry date no further than maximum_waiver_days, and a waived hazard stays in the report.
+
+• requirement_list_blind_spots_command (Must have, traces to principle_never_call_unseen_clean, checked by acceptance_blind_spot_listing).
+
+• requirement_list_rules_command (Should have, included, traces to principle_explain_every_hazard, checked by acceptance_rule_listing).
+
+• requirement_validate_document_command (Should have, included, traces to principle_explain_every_hazard, checked by acceptance_schema_validation).
+
+• requirement_sarif_output (Should have, included, traces to principle_explain_every_hazard, checked by acceptance_sarif_validates).
+
+• requirement_remote_locations (Should have, included, traces to principle_every_platform_equal, checked by acceptance_four_location_forms) - every location option accepts a local path, gs://, s3://, and abfss://.
+
+• requirement_python_client_library (Could have, traces to principle_every_platform_equal) - a thin Python wrapper over the program.
+
+• requirement_runtime_tracing (Won't have this time) - watching a running step.
+
+• requirement_other_step_languages (Won't have this time) - scanning SQL, shell, R, or Java step code.
+
+• requirement_web_service (Won't have this time) - the tool runs only as a command, so it offers no web interface.
+
+THE NON-FUNCTIONAL REQUIREMENTS
+
+• requirement_determinism (Must have, traces to principle_same_input_same_answer, checked by acceptance_reports_byte_identical).
+
+• requirement_no_code_execution (Must have, traces to principle_static_only, checked by acceptance_nothing_executed).
+
+• requirement_core_vendor_neutral (Must have, traces to principle_every_platform_equal, checked by acceptance_core_has_no_vendor_calls).
+
+• requirement_license (Must have) - the code is licensed under Apache-2.0.
+
+• requirement_bounded_input (Must have, traces to principle_never_call_unseen_clean, checked by acceptance_oversize_file_is_unscanned) - files above maximum_file_bytes are listed as unscanned.
+
+• requirement_speed_target (Could have) - a pipeline of 50 steps and 200 source files is scanned in a few seconds, a target that has not been measured.
+
+ASSUMPTIONS
+
+• Each framework builds its cache key from what the pipeline definition states, and the exact contents of each key must be confirmed against each framework's own source before the matching profile is trusted.
+
+• Compiled Kubeflow Pipelines files carry the code of lightweight components, which must be confirmed with real compiled files.
+
+• Step code is available in the source folder or inside the definition.
+
+DEPENDENCIES
+
+• A Rust parser for Python source and a Rust reader for YAML, both chosen during Refinement by measurement.
+
+• No service or account is needed for local use.
+
+OPEN QUESTIONS
+
+• question_build_or_contribute, owned by the Owner, needed before coding starts: build this tool, or offer the comparison to an existing checker.
+
+• question_local_import_rule, owned by the Owner, needed before coding starts: keep hazard_undeclared_local_import, which goes slightly beyond the list of reads in the proposal entry.
+
+• question_incomplete_exit_code, owned by the Owner, needed before release: confirm that an incomplete scan gives exit code 1.
+
+• question_version_tag_strictness, owned by the Owner, needed before release: whether an image with a version tag but no digest should be a hazard, as written here, or only a note.
+
+CHANGES IN VERSION 2
+
+Reading the frameworks during the build showed that their keys differ, so coverage now depends on a framework profile kept as data.
+
+• Kubeflow Pipelines includes environment variable names and values in its key, while Data Version Control has no environment settings and Argo Workflows keys only what the author writes.
+
+• Argo templates without memoize are not cached and are skipped, and a memoized graph template is listed as unscanned.
+
+• A Data Version Control stage with always_changed, or with no dependencies, parameters, or outputs, is not cached, while a frozen stage is treated as cached.
+
+• A file opened only for writing is not a read, and a path computed while running is listed as cannot see with the kind unresolved_path.
+
+• A path taken from a parameter is a hazard, because the key holds the path and not the content.
+
+• A zero line number means that the hazard belongs to a whole file.
+
+• Step code held in a definition is located as the definition name, a number sign, and the executor or template name, with line numbers counted as the report states.
+
+• The audit_report also holds framework_name, expired_waivers, and permanent_blind_spots.
+
+• A pipeline definition, rule file, waiver file, or configuration file is refused when it has duplicate keys.
+
+• The variable STORAGE_EMULATOR_HOST points the Google adapter at a local look-alike without credentials.
+
+DEFAULTS TAKEN FOR THE OPEN QUESTIONS
+
+• question_build_or_contribute: build the thin tool, as the Owner admitted it to the roster.
+
+• question_local_import_rule: keep hazard_undeclared_local_import.
+
+• question_incomplete_exit_code: an incomplete scan gives exit code 1.
+
+• question_version_tag_strictness: an image with a tag and no digest is a hazard.
