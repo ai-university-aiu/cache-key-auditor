@@ -1,3 +1,5 @@
+// Import the line index - Purpose: Point hazards at the right line
+use crate::definition_lines::definition_lines_index;
 // Import the error helper - Purpose: A malformed file is a schema error
 use crate::error_model::{error_model_configuration, Outcome};
 // Import the model - Purpose: The common form
@@ -37,6 +39,8 @@ pub fn kubeflow_reader_parse(location: &str, text: &str, document: &Value) -> Ou
     if let Some(tasks) = document.pointer("/root/dag/tasks") { task_lists.push(("", tasks)); }
     // Add the nested tasks - Purpose: Components that are themselves graphs
     for (name, component) in components { if let Some(tasks) = component.pointer("/dag/tasks") { task_lists.push((name, tasks)); } }
+    // Index the lines of every value - Purpose: Hazards name their place
+    let lines = definition_lines_index(text).into_iter().next().unwrap_or_default();
     // Collect the steps - Purpose: The result
     let mut steps = Vec::new();
     // Visit every task list - Purpose: All levels
@@ -59,6 +63,12 @@ pub fn kubeflow_reader_parse(location: &str, text: &str, document: &Value) -> Ou
             for (name, _) in component.pointer("/inputDefinitions/artifacts").and_then(Value::as_object).into_iter().flatten() { step.declared_inputs.artifact_names.insert(name.clone()); }
             // Find the container - Purpose: Importers and other executors have none
             let Some(container) = executors.and_then(|all| all.get(label)).and_then(|executor| executor.get("container")) else { step.unscannable_reason = Some("no_container_executor".into()); steps.push(step); continue };
+            // Name the path of the container - Purpose: Executors may share an image
+            let here = format!("/deploymentSpec/executors/{}/container", label.replace('~', "~0").replace('/', "~1"));
+            // Remember where it starts - Purpose: Searches begin here
+            step.definition_line = lines.get(&here).copied().unwrap_or(0);
+            // Remember the image line - Purpose: Point at it
+            if let Some(line) = lines.get(&format!("{here}/image")) { step.definition_lines.insert("image".into(), *line); }
             // Read the image - Purpose: Checked for a digest
             step.image_reference = container.get("image").and_then(pipeline_reader_text);
             // Read fixed environment values - Purpose: These are part of the key

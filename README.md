@@ -31,7 +31,7 @@ The recorded example reports a date read in one stage, an undeclared helper file
 
 ## What it reports
 
-Reads of the clock, environment variables, external addresses, undeclared paths, floating image tags and model revisions, unseeded random numbers, unpinned packages, local source files outside the declared inputs, and inputs left out of a hand written Argo key.
+Reads of the clock, environment variables, external addresses, undeclared paths, floating image tags and model revisions, unseeded random numbers, unpinned packages, local source files outside the declared inputs, and inputs and run values left out of a hand written Argo key.
 
 ## Commands
 
@@ -60,16 +60,16 @@ The default build reads local files only. Build with `--features cloud_storage` 
 
 ## Tests
 
-`cargo test` runs 24 tests. With the local emulators running, `EMULATOR_TESTS=1 cargo test --all-features` runs 28.
+`cargo test` runs 27 tests. With the local emulators running, `EMULATOR_TESTS=1 cargo test --all-features` runs 31.
 
 ## Limits
 
-Only Python step code is read. Static reading is never complete, and the false alarm rate on real pipelines has not been measured. See [docs/6_Completion_v2.txt](docs/6_Completion_v2.txt).
+Only Python step code is read. Static reading is never complete, and the false alarm rate on real pipelines has not been measured. See [docs/6_Completion_v3.txt](docs/6_Completion_v3.txt).
 
 ## Documents
 
 - [Planning documents](docs)
-- [Paper](paper/cache_key_auditor_paper_v1.txt)
+- [Paper](paper/cache_key_auditor_paper_v2.txt)
 - [Constitution of the primitives](CONSTITUTION.md)
 
 License: Apache-2.0

@@ -442,6 +442,10 @@ pub struct ComponentInfo {
     pub base_image: Option<String>,
     // Packages to install - Purpose: Checked for exact versions
     pub packages: Vec<String>,
+    // Line of the decorator - Purpose: Point hazards at the component
+    pub decorator_line: usize,
+    // Whether the kit's own image is used - Purpose: That image has a tag, not a digest
+    pub uses_default_image: bool,
     // Whether every call turns caching off - Purpose: Such a step is never reused
     pub caching_disabled: bool,
 }
@@ -465,7 +469,11 @@ pub fn python_reader_components(module: &PythonModule) -> Vec<ComponentInfo> {
         // Skip other functions - Purpose: Not a step
         let Some(decorator) = decorator else { continue };
         // Start the component - Purpose: Empty declarations
-        let mut info = ComponentInfo { function_name: function.name.to_string(), parameter_names: BTreeSet::new(), artifact_names: BTreeSet::new(), base_image: None, packages: Vec::new(), caching_disabled: false };
+        let mut info = ComponentInfo { function_name: function.name.to_string(), parameter_names: BTreeSet::new(), artifact_names: BTreeSet::new(), base_image: None, packages: Vec::new(), decorator_line: walker.python_reader_line(decorator), uses_default_image: false, caching_disabled: false };
+        // Name the decorator - Purpose: Only the Kubeflow kit's default is known
+        let decorator_name = walker.python_reader_name(match decorator { Expr::Call(c) => c.func.as_ref(), other => other }).unwrap_or_default();
+        // The default applies when no image is named - Purpose: Unpacked settings may name one
+        info.uses_default_image = decorator_name.starts_with("kfp.") && !matches!(decorator, Expr::Call(c) if c.keywords.iter().any(|k| k.arg.as_deref().is_none_or(|a| a == "base_image" || a == "target_image")));
         // Read the decorator arguments - Purpose: Image and packages
         if let Expr::Call(call) = decorator { for keyword in &call.keywords { match keyword.arg.as_deref() { Some("base_image") => if let CodeValue::Text(t) = walker.python_reader_value(&keyword.value, 0) { info.base_image = Some(t) }, Some("packages_to_install") => if let Expr::List(list) = &keyword.value { info.packages = list.elts.iter().filter_map(|e| match walker.python_reader_value(e, 0) { CodeValue::Text(t) => Some(t), _ => None }).collect() }, _ => {} } } }
         // Read the parameters - Purpose: Annotations say which are artifacts

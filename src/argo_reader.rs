@@ -1,11 +1,54 @@
+// Import the line finder - Purpose: Point hazards at the right line
+use crate::definition_lines::{definition_lines_find, definition_lines_index};
 // Import the error helper - Purpose: A malformed file is a schema error
 use crate::error_model::{error_model_configuration, Outcome};
 // Import the model - Purpose: The common form
 use crate::pipeline_model::{CachingState, EmbeddedSource, PipelineModel, StepRecord};
 // Import the scalar helpers - Purpose: Shared by the readers
-use crate::pipeline_reader::{pipeline_reader_line_of, pipeline_reader_text, pipeline_reader_words};
+use crate::pipeline_reader::{pipeline_reader_text, pipeline_reader_words};
 // Import the value type - Purpose: Walk the parsed file
 use serde_json::Value;
+// Import the ordered set - Purpose: Each reference once
+use std::collections::BTreeSet;
+
+// Define a function that lists run values named inside double braces - Purpose: The framework fills them in for each run
+pub fn argo_reader_workflow_references(text: &str) -> BTreeSet<String> {
+    // Collect the references - Purpose: The result
+    let mut found = BTreeSet::new();
+    // Define the characters of a name - Purpose: Stop at the first other one
+    let part = |c: char| c.is_alphanumeric() || c == '_' || c == '-';
+    // Visit each braced piece - Purpose: Only these are filled in
+    for piece in text.split("{{").skip(1) {
+        // Stop at the closing braces - Purpose: Later text is literal
+        let Some((inner, _)) = piece.split_once("}}") else { continue };
+        // Visit each mention of the workflow - Purpose: An expression may hold several
+        for (at, _) in inner.match_indices("workflow.") {
+            // Skip longer words - Purpose: myworkflow. is something else
+            if inner[..at].ends_with(|c: char| part(c) || c == '.') { continue; }
+            // Take what follows - Purpose: The value named
+            let rest = &inner[at + "workflow.".len()..];
+            // Read the first word - Purpose: Which value
+            let word: String = rest.chars().take_while(|c| part(*c)).collect();
+            // Choose by word - Purpose: Only values that differ between runs
+            match word.as_str() {
+                // A workflow parameter, dotted or bracketed - Purpose: Name it in one form
+                "parameters" => { let tail = &rest[word.len()..]; let name: String = tail.strip_prefix('.').or_else(|| tail.strip_prefix("['")).or_else(|| tail.strip_prefix("[\"")).unwrap_or("").chars().take_while(|c| part(*c)).collect(); found.insert(if name.is_empty() { "workflow.parameters".to_string() } else { format!("workflow.parameters.{name}") }); }
+                // Run identity and times - Purpose: New for every run
+                "creationTimestamp" | "scheduledTime" | "uid" | "name" => { found.insert(format!("workflow.{word}")); }
+                // Anything else - Purpose: Not reported
+                _ => {}
+            }
+        }
+    }
+    // Return the set - Purpose: Done
+    found
+}
+
+// Define a function that gathers every text inside a value - Purpose: Command, arguments, script, environment
+fn argo_reader_texts<'a>(value: &'a Value, texts: &mut Vec<&'a str>) {
+    // Choose by shape - Purpose: Walk lists and mappings
+    match value { Value::String(text) => texts.push(text), Value::Array(items) => for item in items { argo_reader_texts(item, texts) }, Value::Object(map) => for item in map.values() { argo_reader_texts(item, texts) }, _ => {} }
+}
 
 // Define a function that says whether a key mentions an input - Purpose: Argo keys are written by hand
 pub fn argo_reader_key_mentions(key: &str, name: &str) -> bool {
@@ -21,12 +64,20 @@ pub fn argo_reader_key_mentions(key: &str, name: &str) -> bool {
 pub fn argo_reader_parse(location: &str, text: &str, documents: &[Value]) -> Outcome<PipelineModel> {
     // Collect the steps - Purpose: The result
     let mut steps = Vec::new();
+    // Index the lines of every value - Purpose: Hazards name their place
+    let indexes = definition_lines_index(text);
     // Visit each document - Purpose: A file may hold several templates sets
-    for document in documents {
+    for (number, document) in documents.iter().enumerate() {
+        // Take the lines of this document - Purpose: Empty when not known
+        let lines = indexes.get(number).cloned().unwrap_or_default();
+        // Name the path of the specification - Purpose: Cron workflows nest it
+        let base = if document.pointer("/spec/workflowSpec").is_some() { "/spec/workflowSpec" } else { "/spec" };
         // Cron workflows nest their workflow - Purpose: Find the templates
         let specification = document.pointer("/spec/workflowSpec").or_else(|| document.get("spec"));
         // Visit each template - Purpose: One template is one step
-        for template in specification.and_then(|s| s.get("templates")).and_then(Value::as_array).into_iter().flatten() {
+        for (position, template) in specification.and_then(|s| s.get("templates")).and_then(Value::as_array).into_iter().flatten().enumerate() {
+            // Name the path of this template - Purpose: Look its lines up
+            let here = format!("{base}/templates/{position}");
             // Read the name - Purpose: Required
             let name = template.get("name").and_then(Value::as_str).ok_or_else(|| error_model_configuration(format!("a template in {location} has no name")))?;
             // Find the runnable part - Purpose: A script or a container
@@ -39,6 +90,8 @@ pub fn argo_reader_parse(location: &str, text: &str, documents: &[Value]) -> Out
             if runner.is_none() && memoize.is_none() { continue; }
             // Start the step - Purpose: Name it
             let mut step = StepRecord::pipeline_model_step(name);
+            // Remember where it starts - Purpose: Searches begin here
+            step.definition_line = lines.get(&here).copied().unwrap_or(0);
             // Set the state - Purpose: Only memoized templates are reused
             step.caching_state = if memoize.is_some() { CachingState::Enabled } else { CachingState::Disabled };
             // Read the hand written key - Purpose: It alone decides reuse
@@ -46,14 +99,18 @@ pub fn argo_reader_parse(location: &str, text: &str, documents: &[Value]) -> Out
             // Refuse memoization without a key - Purpose: The framework requires it
             if memoize.is_some() && key.is_empty() { return Err(error_model_configuration(format!("template {name} in {location} memoizes without a key"))); }
             // Read parameters - Purpose: Those outside the key are unkeyed
-            for parameter in template.pointer("/inputs/parameters").and_then(Value::as_array).into_iter().flatten().filter_map(|p| p.get("name").and_then(pipeline_reader_text)) {
+            for (index, parameter) in template.pointer("/inputs/parameters").and_then(Value::as_array).into_iter().flatten().enumerate().filter_map(|(at, p)| p.get("name").and_then(pipeline_reader_text).map(|n| (at, n))) {
+                // Remember its line - Purpose: Point at the declaration
+                if let Some(line) = lines.get(&format!("{here}/inputs/parameters/{index}/name")) { step.definition_lines.insert(format!("input:{parameter}"), *line); }
                 // Note a parameter the key leaves out - Purpose: Changing it would reuse the old result
                 if !argo_reader_key_mentions(key, &parameter) { step.declared_inputs.unkeyed_names.insert(parameter.clone()); }
                 // Declare it - Purpose: It is still a declared input
                 step.declared_inputs.parameter_names.insert(parameter);
             }
             // Read artifacts - Purpose: Their contents never enter the key
-            for artifact in template.pointer("/inputs/artifacts").and_then(Value::as_array).into_iter().flatten() {
+            for (index, artifact) in template.pointer("/inputs/artifacts").and_then(Value::as_array).into_iter().flatten().enumerate() {
+                // Remember its line - Purpose: Point at the declaration
+                if let (Some(name), Some(line)) = (artifact.get("name").and_then(Value::as_str), lines.get(&format!("{here}/inputs/artifacts/{index}/name"))) { step.definition_lines.insert(format!("input:{name}"), *line); }
                 // Record the name as unkeyed - Purpose: A key cannot hold the contents
                 if let Some(artifact_name) = artifact.get("name").and_then(Value::as_str) { step.declared_inputs.unkeyed_names.insert(artifact_name.to_string()); step.declared_inputs.artifact_names.insert(artifact_name.to_string()); }
                 // Record the path - Purpose: Reading it is a declared read
@@ -61,6 +118,29 @@ pub fn argo_reader_parse(location: &str, text: &str, documents: &[Value]) -> Out
             }
             // A memoized graph template is not analyzed - Purpose: Say so
             let Some(runner) = runner else { step.unscannable_reason = Some("memoized_graph_template".into()); steps.push(step); continue };
+            // Name the path of the runnable part - Purpose: Look its lines up
+            let inside = format!("{here}/{}", if script.is_some() { "script" } else { "container" });
+            // Remember the image line - Purpose: Point at it
+            if let Some(line) = lines.get(&format!("{inside}/image")) { step.definition_lines.insert("image".into(), *line); }
+            // Gather the texts of a memoized runner - Purpose: They may name run values
+            let mut texts = Vec::new();
+            // Only reused results can go stale - Purpose: Uncached templates are skipped
+            if memoize.is_some() { argo_reader_texts(runner, &mut texts); }
+            // Read what the key already covers - Purpose: Compare like with like
+            let keyed = argo_reader_workflow_references(key);
+            // Report run values the key leaves out - Purpose: They change while the old result is reused
+            for reference in texts.iter().flat_map(|t| argo_reader_workflow_references(t)) {
+                // A key with all parameters covers each one - Purpose: No false alarm
+                if keyed.contains(&reference) || (reference.starts_with("workflow.parameters") && keyed.contains("workflow.parameters")) { continue; }
+                // Find the line inside the runner - Purpose: Point at the use
+                let from = lines.get(&inside).copied().unwrap_or(step.definition_line);
+                // The bracket form differs in the file - Purpose: Search for the last word
+                let needle = if texts.iter().any(|t| t.contains(&reference)) && text.contains(&reference) { reference.clone() } else { reference.rsplit('.').next().unwrap_or("").to_string() };
+                // Remember the line - Purpose: Used by the checker
+                step.definition_lines.insert(format!("input:{reference}"), definition_lines_find(text, from, &needle));
+                // Note it as left out of the key - Purpose: Reported like other inputs
+                step.declared_inputs.unkeyed_names.insert(reference);
+            }
             // Read the image - Purpose: Checked for a digest
             step.image_reference = runner.get("image").and_then(pipeline_reader_text);
             // Read fixed environment values - Purpose: valueFrom can change without the file changing
@@ -72,9 +152,11 @@ pub fn argo_reader_parse(location: &str, text: &str, documents: &[Value]) -> Out
                 // Find the program that runs it - Purpose: Only Python is read
                 let runs_python = step.command_words.first().is_some_and(|word| word.rsplit('/').next().unwrap_or("").starts_with("python"));
                 // Place the code - Purpose: Line numbers within the definition file
-                let first_line = source.lines().find(|l| !l.trim().is_empty()).map(|l| pipeline_reader_line_of(text, l.trim())).unwrap_or(0);
+                let first_line = source.lines().find(|l| !l.trim().is_empty()).map(|l| definition_lines_find(text, lines.get(&format!("{inside}/source")).copied().unwrap_or(0), l.trim())).unwrap_or(0);
+                // Count blank lines the code starts with - Purpose: They are part of the code text
+                let blank = source.lines().take_while(|l| l.trim().is_empty()).count();
                 // Keep Python code, else report - Purpose: Never treat a shell script as clean
-                if runs_python { step.embedded_source = Some(EmbeddedSource { location: format!("{location}#{name}"), text: source.to_string(), line_offset: first_line.saturating_sub(1), function_name: None }); } else { step.unscannable_reason = Some("not_python".into()); }
+                if runs_python { step.embedded_source = Some(EmbeddedSource { location: format!("{location}#{name}"), text: source.to_string(), line_offset: first_line.saturating_sub(1 + blank), function_name: None }); } else { step.unscannable_reason = Some("not_python".into()); }
             }
             // Keep the step - Purpose: Done with this template
             steps.push(step);

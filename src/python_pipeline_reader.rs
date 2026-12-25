@@ -22,7 +22,11 @@ pub fn python_pipeline_reader_parse(location: &str, text: &str) -> Outcome<Pipel
         // Record input artifacts - Purpose: Paths taken from them are declared
         step.declared_inputs.artifact_names = component.artifact_names.clone();
         // Record the base image - Purpose: Checked for a digest
-        step.image_reference = component.base_image.clone();
+        step.image_reference = component.base_image.clone().or_else(|| component.uses_default_image.then(|| "python (default image of the kit)".to_string()));
+        // Remember where the component starts - Purpose: Searches begin here
+        step.definition_line = component.decorator_line;
+        // The default image is written nowhere - Purpose: Point at the decorator
+        if component.uses_default_image { step.definition_lines.insert("image".into(), component.decorator_line); }
         // Record the packages - Purpose: Checked for exact versions
         step.package_requirements = component.packages.clone();
         // Point at the function - Purpose: Line numbers are the file's own
