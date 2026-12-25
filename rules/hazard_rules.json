@@ -387,6 +387,10 @@
     {
       "pattern": "runpy.*",
       "blind_spot_kind": "dynamic_import"
+    },
+    {
+      "pattern": "getattr",
+      "blind_spot_kind": "dynamic_attribute_access"
     }
   ]
 }

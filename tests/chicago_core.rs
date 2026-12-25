@@ -165,6 +165,32 @@ fn hidden_behavior_is_listed_and_strictness_fails_it() {
     assert_eq!(run(&folder, &["scan", "--pipeline", "dvc.yaml", "--source", "src", "--fail_on_cannot_see"]).0, 1);
 }
 
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// A clock read reached through getattr is never silently clean - Purpose: An independent review found it fell through both the hazard rules and the cannot_see list
+fn a_clock_read_through_getattr_is_listed_not_silent() {
+    // Reach time.time through getattr instead of calling it directly - Purpose: The indirection that slipped through
+    let folder = project(&[("dvc.yaml", ONE_STAGE), ("src/step.py", "import time\nclock = time\nx = getattr(clock, 'time')()\n")]);
+    // Scan normally - Purpose: No hazard is named, because the real read is hidden behind getattr
+    let (exit, out, _) = run(&folder, &["scan", "--pipeline", "dvc.yaml", "--source", "src"]);
+    // Expect it listed as a blind spot and a clean exit by default - Purpose: Honest, not alarmed, without --fail_on_cannot_see
+    assert!(exit == 0 && out.contains("\"dynamic_attribute_access\""), "{out}");
+    // Scan strictly - Purpose: The same switch that already governs every other blind spot
+    assert_eq!(run(&folder, &["scan", "--pipeline", "dvc.yaml", "--source", "src", "--fail_on_cannot_see"]).0, 1);
+}
+
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// The direct form of the same read is still a named hazard - Purpose: getattr must only widen what is listed, never narrow it
+fn the_direct_form_of_the_same_clock_read_is_still_a_hazard() {
+    // The same read, written directly - Purpose: A control for the getattr case above
+    let folder = project(&[("dvc.yaml", ONE_STAGE), ("src/step.py", "import time\nx = time.time()\n")]);
+    // Scan normally - Purpose: Still named, not merely listed as a blind spot
+    let (exit, out, _) = run(&folder, &["scan", "--pipeline", "dvc.yaml", "--source", "src"]);
+    // Expect the named hazard and exit one with no flag needed - Purpose: Unchanged by the getattr rule
+    assert!(exit == 1 && out.contains("\"clock_read\""), "{out}");
+}
+
 // Define a waiver file with a chosen expiry and owner - Purpose: Shared by waiver tests
 fn waiver(expires: &str, owner: &str) -> String {
     // Build the JSON - Purpose: One clock read waiver

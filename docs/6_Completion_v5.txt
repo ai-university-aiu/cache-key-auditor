@@ -1,0 +1,89 @@
+Repository: cache-key-auditor - Version 5 - 2026-12-25
+
+COMPLETION
+
+This document reports the honest status of cache_key_auditor version 0.1.0.
+
+TERMS USED IN THIS DOCUMENT
+
+• A compatibility matrix is a table that states, for each platform and feature, whether it has been tested there.
+
+• An emulator is a local imitation of a cloud service.
+
+WHAT EXISTS
+
+The code, rule data, schemas, conformance cases, tests, and one paper exist.
+
+There is no release, no tag, and no client library.
+
+MEASURED RESULTS
+
+• cargo test in the default build ran 32 tests, and all passed.
+
+• cargo test with all features and EMULATOR_TESTS=1 ran 36 tests, and all passed.
+
+• cargo clippy with all targets reported zero warnings, with and without all features.
+
+• One timing run of a release build scanned 50 stages and 200 generated files in under 0.1 seconds on a 20 processor machine; the files were small and artificial.
+
+• On the example-get-started project, with 4 stages, version 3 gave 1 hazard and it was a false alarm about a seeded draw; after the fix it gives none, and reading the four scripts found none.
+
+• Of 218 files in the Argo Workflows examples folder, 40 were refused before the fix, 34 of them ordinary workflows; after the fix 4 are refused, none of them a workflow: three are other kinds of object and one has a repeated key.
+
+• Only 2 of those files memoize a template; the 1 hazard found, a floating image tag, is correct.
+
+• These are two public examples and not a measured false alarm rate.
+
+• A trial on a few local teaching pipelines showed that every function of a script is judged for every stage that runs that script, so a stage can be told about a read that only another stage makes.
+
+COMPATIBILITY MATRIX
+
+• User's own machines with open source software, on Linux - tested.
+
+• Other operating systems - not tested.
+
+• Amazon form, s3 - reading, listing, and writing tested against the moto emulator only.
+
+• Azure form, abfss - reading, listing, and writing tested against the Azurite emulator only.
+
+• Google form, gs - reading and listing tested against fake-gcs-server only; writing was tested against an in-memory store only, because the emulators did not complete the upload of the client library.
+
+• Google storage testbench - not tested, because its answers lack the entity tag that the client library requires.
+
+• Real clouds - never contacted, so no real cloud is claimed as supported.
+
+• GitHub Actions, Cloud Build, CodeBuild, and Azure Pipelines - not tested.
+
+NOT DONE OR LIMITED
+
+• Only Python step code is read.
+
+• Templated Data Version Control stages (foreach and matrix) and Argo graph templates with memoize are listed as unscanned, so the images and code of their parts are not judged; one public example runs floating images this way.
+
+• Argo templates referred to from other files are listed as unscanned and not read, and Kubeflow platform specific settings are not read.
+
+• A read of a path taken from the command line is listed as cannot see even when the stage declares that path.
+
+• A method called on a stored path or connection object may not be recognised; calls that no rule names are not reported.
+
+• Seeds are judged by reading order and by calls made by name within one file; calls through objects, other files or passed functions are not followed.
+
+• Writing to a cloud address was not tested on Google as stated above.
+
+• The framework profiles were confirmed by reading current source and documentation pages, not by running the frameworks.
+
+• The tool was run on one file compiled by the Kubeflow kit; no file from a running cluster was tried.
+
+• Version 0.1.0 has no release; these changes are on the main branch.
+
+PRIOR-ART RECHECK
+
+A short recheck on 2026-12-24 ran two further searches and opened the package record of Varve (version 0.7.0, MIT licence), a caching pipeline library that states it does not infer imports or runtime behavior and does not read other frameworks.
+
+The verdict stays PARTIAL, and the full recheck must be repeated before any release.
+
+GETATTR BLIND SPOT REPAIR
+
+Tests after the repair: 39 passed with all features, 35 with none, lint tool clean.
+
+This closes a real silent-miss without widening any existing match: the fix only adds one new entry to a list the tool already uses for exactly this purpose, so every other already-caught hazard, including the direct form of the same clock read, stays caught exactly as before.
