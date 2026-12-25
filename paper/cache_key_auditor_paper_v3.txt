@@ -1,0 +1,135 @@
+Cache Key Auditor: Reporting What A Cached Pipeline Step Reads That Its Cache Key Does Not Cover, Version 0.1.0
+
+Author: D. R. Dison, Founder of AIU (Artificial Intelligence University). Creator and Owner of PrologAI and Mentova. Open Researcher and Contributor ID (ORCID): 0009-0001-9246-5758. (https://www.linkedin.com/in/d-r-dison/)
+
+Founder: D. R. Dison (https://www.linkedin.com/in/d-r-dison)
+
+ABSTRACT
+
+Machine learning pipelines save time by reusing the stored result of a step when its cache key has not changed.
+
+A step that also reads something the key does not cover, such as the current date, can then reuse an old result and still report success.
+
+This paper announces cache_key_auditor version 0.1.0, a small command-line program and Rust library that reads a pipeline definition and the Python code of its steps without running them, and reports each read that the cache key appears not to cover, together with a list of what it cannot see.
+
+It reads Data Version Control files, compiled Kubeflow Pipelines files, Argo Workflows files, and Python files that declare components.
+
+The default test run holds 27 tests and the run with cloud storage built holds 28, all of which passed when the author ran them.
+
+The false alarm rate on real pipelines has not been measured, and no real cloud was contacted.
+
+INTRODUCTION AND PROBLEM
+
+A pipeline is a chain of steps that prepares data and trains a model.
+
+A cache key is a short code computed from what a step declares it depends on.
+
+A hidden input is something that can change the right answer of a step and is not part of that key.
+
+Consider a step that keeps only the rows dated today.
+
+Tomorrow the declared inputs are the same, so the key is the same, and the rows of yesterday are reused.
+
+No error appears.
+
+RELATED WORK
+
+A search made while the tool was planned found tools that cover parts of this problem and none that was seen to make the whole comparison, so the verdict was partial and not that nothing exists.
+
+fp-checker is a free checker that flags nondeterministic calls in Python functions, and its pages showed no reading of pipeline definitions.
+
+A research paper posted in October 2026 (arXiv 2610.27672) replayed the history of public Data Version Control pipelines and reported stale reuse under declared inputs, with prototype code for which no software licence was stated.
+
+Nx sandboxing records undeclared file access while tasks run and needs a vendor account.
+
+HOW THE TOOL WORKS
+
+The tool turns every definition into one common form, which holds for each step its caching state, declared inputs, image, packages, command, and code.
+
+It parses the Python code, undoes import renames so that a renamed clock call is still recognised, and follows imports of local files.
+
+It matches calls against hazard rules that are kept as editable data.
+
+Each rule names the test that decides coverage, for example whether a file path is inside a declared dependency, or whether a seed is a constant or a declared parameter.
+
+A second file of data, the framework profile, records what each framework puts into its key.
+
+This matters because the frameworks differ.
+
+The Kubeflow Pipelines source code includes environment variable names and values in the key, Data Version Control definitions have no environment settings, and Argo Workflows uses only the key text that the author writes.
+
+A parameter that an Argo key leaves out is therefore reported as a hazard.
+
+A path computed while the step runs cannot be judged, so it is listed as cannot see.
+
+A step whose code cannot be found or parsed is listed as unscanned, and the scan is then never called clean.
+
+A waiver sets one hazard aside only with an owner, a reason, and an expiry date, and the hazard stays in the report.
+
+The verdicts are no_hazard_found, hazards_found, and incomplete_scan, and the report always prints the permanent list of blind spots beside them.
+
+WHAT WAS BUILT AND MEASURED
+
+The program offers the commands scan, list_blind_spots, list_rules, and validate_document, writes JSON, text, and SARIF (the Static Analysis Results Interchange Format), and publishes a JSON schema for each of its formats.
+
+The default test run holds 32 tests, among them tests with stand-in fakes, tests of real parts working together, property tests over generated inputs, and a replay of five recorded cases byte for byte.
+
+The run with all features holds 36 tests, including tests against three local storage emulators.
+
+A trial on a few local teaching pipelines found three faults, which are now fixed: hazards named the wrong line of a definition file, run values left out of an Argo key were not reported, and a component on the kit's default image was not reported.
+
+A later run on two public examples, the examples folder of Argo Workflows and the Data Version Control project example-get-started, found a false alarm about a seeded draw, the refusal of 34 ordinary workflow files, and templates left out without a word; all are now fixed, and the two examples do not measure a false alarm rate.
+
+One timing run of a release build scanned 50 stages and 200 small generated files in under 0.1 seconds on a machine with 20 processors.
+
+This is one artificial run and not a claim about real pipelines.
+
+The recorded demonstration case reports a date read, an undeclared helper file, and an unseeded shuffle, leaves the control stage quiet, and lists a shell script stage as unscanned.
+
+PLATFORMS
+
+The default build reads local files only, and an optional build feature adds the Google Cloud, Amazon, and Azure address forms.
+
+Amazon and Azure forms were tested against free emulators.
+
+The Google form was tested for reading and listing against one emulator and for writing only against an in-memory store.
+
+No real cloud was contacted.
+
+WHAT THE TOOL DOES NOT DO
+
+It does not run pipelines, compute or clear cache keys, or prove that a cache is correct.
+
+It reads Python step code only.
+
+It cannot see dynamic imports, generated code, native extensions, child processes, the contents of container images, what libraries read on their own, or dates and tables named inside query text.
+
+It judges seeds by the order of the text and by calls made by name within one file, not by the order of execution.
+
+It does not report calls that no rule names.
+
+Its framework profiles were confirmed by reading source code and documentation, not by running the frameworks.
+
+FUTURE WORK
+
+The next measurement should run the tool on public pipelines with compatible licences and count by hand the share of hazards that are false alarms, with the sample size.
+
+AVAILABILITY
+
+The code is at https://github.com/ai-university-aiu/cache-key-auditor under the Apache License, Version 2.0.
+
+REFERENCES
+
+• python-fp-checker. https://github.com/sotanengel/python-fp-checker.
+
+• arXiv preprint 2610.27672. https://arxiv.org/abs/2610.27672.
+
+• Nx documentation on sandboxing. https://nx.dev/docs/kb/sandboxing.
+
+• Kubeflow Pipelines source file backend/src/v2/cacheutils/cache.go. https://github.com/kubeflow/pipelines.
+
+• Data Version Control source files dvc/stage/cache.py and dvc/stage/__init__.py. https://github.com/iterative/dvc.
+
+• Argo Workflows documentation on memoization. https://argo-workflows.readthedocs.io/en/latest/memoization/.
+
+Copyright (C) 2026 by D. R. Dison (LinkedIn) All rights reserved. No part of this work may be reproduced, stored in a retrieval system, or transmitted in any form or by any means, electronic, mechanical, photocopying, recording, or otherwise, without the prior written permission of the publisher, D. R. Dison, except as provided by U.S. Copyright Law or for the use of brief quotations in a review. Acknowledgment: This work was produced with the aid of various technological tools, including Work Processing Tools (WPT), Desktop Publishing Tools (DPT), Image Processing Tools (IPT), and Artificial Intelligence Tools (AIT).

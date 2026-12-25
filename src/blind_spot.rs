@@ -26,7 +26,7 @@ pub const BLIND_SPOT_PERMANENT: [&str; 12] = [
     // Other languages - Purpose: Version one reads Python only
     "step code in any language other than Python",
     // Flow - Purpose: Text order is not run order
-    "the order in which code really runs, so a seed is judged by reading order",
+    "the order in which code really runs, so a seed is judged by reading order and by calls made by name within one file",
 ];
 
 // Derive common behavior - Purpose: Sorted and written

@@ -41,7 +41,12 @@ pub fn coverage_test_seed_covers(inputs: &DeclaredInputs, seed: Option<&CodeValu
         // A constant - Purpose: Part of the code
         Some(CodeValue::Text(_) | CodeValue::Literal(_)) => true,
         // From a declared parameter - Purpose: Part of the key
-        Some(CodeValue::Computed { root, .. }) => inputs.parameter_names.contains(root),
+        Some(CodeValue::Computed { root, .. }) => match root.strip_prefix(crate::python_reader::PARAMETER_FILE).and_then(|rest| rest.rsplit_once(':')) {
+            // An entry of a parameter file - Purpose: Both the file and the entry, or a section above it, must be declared
+            Some((file, entry)) => inputs.input_paths.iter().any(|p| p == file || p.ends_with(&format!("/{file}"))) && inputs.parameter_names.iter().any(|n| entry == n || entry.strip_prefix(n.as_str()).is_some_and(|rest| rest.starts_with('.'))),
+            // A plain name - Purpose: A component parameter
+            None => inputs.parameter_names.contains(root),
+        },
         // No seed given - Purpose: Seeds from the clock or the system
         None => false,
     }

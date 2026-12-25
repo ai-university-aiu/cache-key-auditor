@@ -403,3 +403,124 @@ fn python_component_without_base_image_uses_a_floating_image() {
     // Expect the decorator line - Purpose: Point at the component
     assert_eq!(report["hazards"][0]["line_number"], 4);
 }
+
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// Judge a seed by the order of calls inside one file - Purpose: A helper defined above main was a false alarm
+fn a_seed_set_before_the_call_covers_a_helper_defined_earlier() {
+    // Seed in the entry function and draw in a helper - Purpose: The common script layout
+    let (exit, report) = scan_script("import random\n\ndef draw():\n    return random.random()\n\ndef main():\n    random.seed(7)\n    draw()\n\nif __name__ == \"__main__\":\n    main()\n");
+    // Expect a quiet report - Purpose: The seed runs first
+    assert!(exit == 0 && rules_of(&report).is_empty(), "{report}");
+}
+
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// Keep reporting draws that no seed reaches first - Purpose: The new order must not hide them
+fn a_draw_called_before_the_seed_or_never_called_is_still_reported() {
+    // Call the helper before seeding - Purpose: The draw really is unseeded
+    let (_, early) = scan_script("import random\n\ndef draw():\n    return random.random()\n\ndef main():\n    draw()\n    random.seed(7)\n\nmain()\n");
+    // Expect the hazard - Purpose: Order of calls
+    assert_eq!(rules_of(&early), ["python_random_unseeded"]);
+    // Leave one function uncalled - Purpose: A seed inside another function says nothing about it
+    let (_, unused) = scan_script("import random\n\ndef draw():\n    return random.random()\n\ndef main():\n    random.seed(7)\n\nmain()\n");
+    // Expect the hazard - Purpose: No false pass
+    assert_eq!(rules_of(&unused), ["python_random_unseeded"]);
+}
+
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// Accept a seed read from a declared entry of the parameter file - Purpose: It is part of the key
+fn a_seed_read_from_a_declared_parameter_file_entry_covers_draws() {
+    // Declare one seed entry - Purpose: The usual Data Version Control layout
+    let definition = "stages:\n  step:\n    cmd: python src/step.py\n    deps: [src/step.py]\n    params: [prepare.seed]\n";
+    // Read it in both common ways - Purpose: Inline and through a with block
+    for code in ["import random\nimport yaml\np = yaml.safe_load(open(\"params.yaml\"))[\"prepare\"]\nrandom.seed(p[\"seed\"])\nrandom.random()\n", "import random\nimport yaml\nwith open(\"params.yaml\") as f:\n    p = yaml.safe_load(f)\nrandom.seed(p[\"prepare\"].get(\"seed\"))\nrandom.random()\n"] {
+        // Make the project - Purpose: One stage
+        let folder = project(&[("dvc.yaml", definition), ("src/step.py", code)]);
+        // Scan it - Purpose: Real program
+        let (exit, out, err) = run(&folder, &["scan", "--pipeline", "dvc.yaml", "--source", "src"]);
+        // Expect no hazard - Purpose: The key holds the seed
+        assert!(exit == 0 && out.contains("\"hazards\": []"), "{out}{err}");
+    }
+    // Read an entry that is not declared - Purpose: Changing it keeps the old result
+    let folder = project(&[("dvc.yaml", definition), ("src/step.py", "import random\nimport yaml\np = yaml.safe_load(open(\"params.yaml\"))\nrandom.seed(p[\"train\"][\"seed\"])\nrandom.random()\n")]);
+    // Scan it - Purpose: Real program
+    let (_, out, _) = run(&folder, &["scan", "--pipeline", "dvc.yaml", "--source", "src"]);
+    // Expect the hazard - Purpose: No false pass
+    assert!(out.contains("python_random_unseeded"), "{out}");
+}
+
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// Read a workflow that has no container or script - Purpose: Such a file is ordinary and was refused
+fn argo_workflows_without_runnable_templates_are_read() {
+    // Define the shared first lines - Purpose: One header
+    let header = "apiVersion: argoproj.io/v1alpha1\nkind: Workflow\nspec:\n";
+    // A resource template only - Purpose: Nothing is cached
+    let folder = project(&[("wf.yaml", &format!("{header}  templates:\n    - name: r\n      resource: {{action: create, manifest: x}}\n"))]);
+    // Scan it - Purpose: Text form
+    let (exit, out, err) = run(&folder, &["scan", "--pipeline", "wf.yaml", "--source", "src", "--output_format", "text"]);
+    // Expect a clean result that says nothing is cached - Purpose: Not mistaken for a checked cache
+    assert!(exit == 0 && out.contains("cached steps: 0 of 1"), "{out}{err}");
+    // A reference to a template held elsewhere - Purpose: Its caching cannot be known
+    let folder = project(&[("wf.yaml", &format!("{header}  workflowTemplateRef: {{name: other}}\n"))]);
+    // Scan it - Purpose: JSON form
+    let (exit, out, err) = run(&folder, &["scan", "--pipeline", "wf.yaml", "--source", "src"]);
+    // Expect an incomplete scan - Purpose: Never called clean
+    assert!(exit == 1 && out.contains("referenced_template"), "{out}{err}");
+}
+
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// Read templates written inline inside a graph - Purpose: A memoized one was left out without a word
+fn argo_inline_templates_are_audited() {
+    // Put one memoized container inline in a graph and one in steps - Purpose: Both graph forms
+    let text = concat!(
+        "apiVersion: argoproj.io/v1alpha1\n",
+        "kind: Workflow\n",
+        "spec:\n",
+        "  templates:\n",
+        "    - name: g\n",
+        "      dag:\n",
+        "        tasks:\n",
+        "          - name: a\n",
+        "            inline:\n",
+        "              memoize: {key: k}\n",
+        "              container: {image: busybox}\n",
+        "    - name: s\n",
+        "      steps:\n",
+        "        - - name: b\n",
+        "            inline:\n",
+        "              memoize: {key: k}\n",
+        "              container: {image: alpine}\n",
+    );
+    // Make the project - Purpose: One file
+    let folder = project(&[("wf.yaml", text)]);
+    // Scan it - Purpose: JSON form
+    let (_, out, err) = run(&folder, &["scan", "--pipeline", "wf.yaml", "--source", "src"]);
+    // Parse the report - Purpose: Fail with the error text
+    let report: serde_json::Value = serde_json::from_str(&out).unwrap_or_else(|_| panic!("no report: {err}"));
+    // Collect step and line of each image hazard - Purpose: Both inline images
+    let found: Vec<(String, u64)> = report["hazards"].as_array().unwrap().iter().filter(|h| h["rule_name"] == "floating_image_tag").map(|h| (h["step_name"].as_str().unwrap().into(), h["line_number"].as_u64().unwrap())).collect();
+    // Expect both at their own lines - Purpose: Names show where they sit
+    assert_eq!(found, [("g/a".into(), 11), ("s/b".into(), 17)]);
+}
+
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// List templates referred to from other definitions - Purpose: Unseen ones must never read as clean
+fn argo_references_to_templates_elsewhere_are_listed() {
+    // Define a task that refers to another definition - Purpose: Beside a readable template
+    let task = "apiVersion: argoproj.io/v1alpha1\nkind: Workflow\nspec:\n  templates:\n    - name: main\n      dag:\n        tasks:\n          - {name: a, templateRef: {name: other, template: t}}\n";
+    // Scan it alone - Purpose: The reference is unseen
+    let folder = project(&[("wf.yaml", task), ("both.yaml", &format!("{task}---\napiVersion: argoproj.io/v1alpha1\nkind: WorkflowTemplate\nmetadata: {{name: other}}\nspec:\n  templates:\n    - name: t\n      resource: {{action: create}}\n"))]);
+    // Run the program - Purpose: JSON report
+    let (exit, out, err) = run(&folder, &["scan", "--pipeline", "wf.yaml", "--source", "src"]);
+    // Expect the reference by name - Purpose: An incomplete scan
+    assert!(exit == 1 && out.contains("other/t") && out.contains("referenced_template"), "{out}{err}");
+    // A definition in the same file is read - Purpose: No false alarm
+    let (exit, out, err) = run(&folder, &["scan", "--pipeline", "both.yaml", "--source", "src"]);
+    // Expect a clean report - Purpose: Nothing is hidden
+    assert!(exit == 0 && !out.contains("referenced_template"), "{out}{err}");
+}

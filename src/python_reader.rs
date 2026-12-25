@@ -120,6 +120,8 @@ struct Walker<'a> {
     variables: BTreeMap<String, CodeValue>,
     // Function that produced each variable - Purpose: Task objects
     producers: BTreeMap<String, String>,
+    // Open file handles and their constant paths - Purpose: Know which parameter file is loaded
+    opened: BTreeMap<String, String>,
     // Events in reading order - Purpose: The result
     events: Vec<CodeEvent>,
 }
@@ -166,8 +168,45 @@ impl Walker<'_> {
             Expr::BinOp(operation) if matches!(operation.op, ast::Operator::Add | ast::Operator::Div) => self.python_reader_combine(vec![&operation.left, &operation.right], if operation.op == ast::Operator::Div { "/" } else { "" }, depth),
             // A path building call - Purpose: os.path.join, Path and str keep their parts
             Expr::Call(call) if self.python_reader_name(&call.func).is_some_and(|n| matches!(n.as_str(), "os.path.join" | "pathlib.Path" | "str" | "os.fspath")) => self.python_reader_combine(call.args.iter().collect(), "/", depth),
+            // An entry of a loaded parameter file - Purpose: A seed read from it is part of the key
+            Expr::Subscript(entry) => { let base = self.python_reader_value(&entry.value, depth + 1); let key = self.python_reader_value(&entry.slice, depth + 1); python_reader_entry(base, key) }
+            // A loaded parameter file, or one entry asked for by name - Purpose: The other common reading forms
+            Expr::Call(call) => match (self.python_reader_loaded(call), call.func.as_ref()) {
+                // A whole parameter file - Purpose: Remember which one
+                (Some(file), _) => CodeValue::Computed { root: format!("{PARAMETER_FILE}{file}:"), start: String::new() },
+                // The get method of a mapping - Purpose: Same meaning as a subscript
+                (None, Expr::Attribute(method)) if method.attr.as_str() == "get" && !call.args.is_empty() => python_reader_entry(self.python_reader_value(&method.value, depth + 1), self.python_reader_value(&call.args[0], depth + 1)),
+                // Any other call - Purpose: Unknown
+                _ => unknown(),
+            },
             // Anything else - Purpose: Unknown
             _ => unknown(),
+        }
+    }
+
+    // Give the constant path of an open call or an open handle - Purpose: Both ways of loading a file
+    fn python_reader_opened(&self, node: &Expr) -> Option<String> {
+        // Choose by shape - Purpose: A call or a bound name
+        match node {
+            // A direct open - Purpose: Take its constant first argument
+            Expr::Call(call) if self.python_reader_name(&call.func).as_deref() == Some("open") => match call.args.first().map(|a| self.python_reader_value(a, 0)) { Some(CodeValue::Text(path)) => Some(path), _ => None },
+            // A handle bound earlier - Purpose: From a with block or an assignment
+            Expr::Name(name) => self.opened.get(name.id.as_str()).cloned(),
+            // Anything else - Purpose: Unknown
+            _ => None,
+        }
+    }
+
+    // Say which parameter file a call loads - Purpose: Only the usual loaders are known
+    fn python_reader_loaded(&self, call: &ast::ExprCall) -> Option<String> {
+        // Choose by the real name - Purpose: Import renames are undone
+        match self.python_reader_name(&call.func)?.as_str() {
+            // A loader given an open file - Purpose: YAML and JSON parameter files
+            "yaml.safe_load" | "yaml.full_load" | "yaml.load" | "json.load" => self.python_reader_opened(call.args.first()?),
+            // The framework's own reader - Purpose: It reads the default file
+            "dvc.api.params_show" if call.args.is_empty() => Some("params.yaml".into()),
+            // Anything else - Purpose: Not a loader
+            _ => None,
         }
     }
 
@@ -209,6 +248,8 @@ impl Walker<'_> {
         match self.python_reader_name(value) { Some(real) if real.contains('.') && !real.contains("()") && self.aliases.values().any(|a| real.starts_with(a.as_str())) => { self.aliases.insert(name.id.to_string(), real); } _ => { self.aliases.remove(name.id.as_str()); } }
         // Remember which function produced it - Purpose: Task objects
         if let Expr::Call(call) = value && let Some(producer) = self.python_reader_name(&call.func) { self.producers.insert(name.id.to_string(), producer); }
+        // Remember or forget an open handle - Purpose: A later load reads that path
+        match self.python_reader_opened(value) { Some(path) => { self.opened.insert(name.id.to_string(), path); } None => { self.opened.remove(name.id.as_str()); } }
         // Store the value - Purpose: Done
         self.variables.insert(name.id.to_string(), known);
     }
@@ -406,14 +447,78 @@ impl Walker<'_> {
     }
 }
 
+// Mark the root of a value taken from a parameter file - Purpose: It can never be a Python name
+pub const PARAMETER_FILE: &str = "parameter_file:";
+
+// Define a function that takes one named entry of a parameter file value - Purpose: Build its dotted name
+fn python_reader_entry(base: CodeValue, key: CodeValue) -> CodeValue {
+    // Choose by what is known - Purpose: Only a parameter file with a constant key is followed
+    match (base, key) {
+        // Extend the dotted name - Purpose: The declared form is section.name
+        (CodeValue::Computed { root, .. }, CodeValue::Text(key)) if root.starts_with(PARAMETER_FILE) => CodeValue::Computed { root: format!("{root}{}{key}", if root.ends_with(':') { "" } else { "." }), start: String::new() },
+        // Anything else - Purpose: Unknown
+        _ => CodeValue::Computed { root: String::new(), start: String::new() },
+    }
+}
+
+// Define a function that moves each called function's events to its first call - Purpose: Approximate the running order
+fn python_reader_call_order(events: Vec<CodeEvent>, functions: &BTreeMap<String, std::ops::Range<usize>>) -> Vec<CodeEvent> {
+    // Collect the names that are called - Purpose: Uncalled functions stay where they are written
+    let called: BTreeSet<&str> = events.iter().filter_map(|e| match e { CodeEvent::Call(c) if functions.contains_key(&c.full_name) => Some(c.full_name.as_str()), _ => None }).collect();
+    // Mark the events inside called functions - Purpose: They wait for their call
+    let mut waits = vec![false; events.len()];
+    // Visit each called function - Purpose: Mark its span
+    for name in &called { for at in functions[*name].clone() { waits[at] = true; } }
+    // Mark the events already placed - Purpose: Each appears once, even with recursion
+    let mut placed = vec![false; events.len()];
+    // Collect the new order - Purpose: The result
+    let mut order = Vec::with_capacity(events.len());
+    // Keep the functions already entered - Purpose: Enter each once
+    let mut entered: BTreeSet<&str> = BTreeSet::new();
+    // Start from the events that do not wait, then any never reached - Purpose: Functions that only call each other are kept
+    for start in (0..events.len()).filter(|at| !waits[*at]).chain(0..events.len()) {
+        // Keep a stack instead of recursing - Purpose: Long call chains must not overflow
+        let mut stack = vec![start];
+        // Place events until the stack is empty - Purpose: A call is followed by its body
+        while let Some(at) = stack.pop() {
+            // Skip placed events - Purpose: Once only
+            if std::mem::replace(&mut placed[at], true) { continue; }
+            // Place this one - Purpose: In running order
+            order.push(at);
+            // Follow a call to a function of this file - Purpose: Its body runs now
+            if let CodeEvent::Call(c) = &events[at] && let Some((name, span)) = functions.get_key_value(&c.full_name) && entered.insert(name.as_str()) { stack.extend(span.clone().rev()); }
+        }
+    }
+    // Arrange the events - Purpose: Move them without copying
+    let mut slots: Vec<Option<CodeEvent>> = events.into_iter().map(Some).collect();
+    // Take them in the new order - Purpose: Every index appears once
+    order.into_iter().filter_map(|at| slots[at].take()).collect()
+}
+
 // Define a function that lists the events of a module or one of its functions - Purpose: The scanner's input
 pub fn python_reader_events(module: &PythonModule, function_name: Option<&str>) -> Vec<CodeEvent> {
     // Start the walker - Purpose: Empty name tables
-    let mut walker = Walker { line_starts: &module.line_starts, aliases: BTreeMap::new(), variables: BTreeMap::new(), producers: BTreeMap::new(), events: Vec::new() };
+    let mut walker = Walker { line_starts: &module.line_starts, aliases: BTreeMap::new(), variables: BTreeMap::new(), producers: BTreeMap::new(), opened: BTreeMap::new(), events: Vec::new() };
     // Choose what to walk - Purpose: One component or the whole file
     match function_name {
-        // The whole file - Purpose: A script
-        None => walker.python_reader_block(&module.suite),
+        // The whole file - Purpose: A script, read in the order its own calls run
+        None => {
+            // Collect where each top level function's events lie - Purpose: They move to the first call
+            let mut functions = BTreeMap::new();
+            // Visit each statement - Purpose: In order
+            for statement in &module.suite {
+                // Note where its events start - Purpose: Before walking it
+                let start = walker.events.len();
+                // Walk it - Purpose: Emit its events
+                walker.python_reader_statement(statement);
+                // Name a function statement - Purpose: Only these can be moved
+                let name = match statement { Stmt::FunctionDef(f) => Some(f.name.to_string()), Stmt::AsyncFunctionDef(f) => Some(f.name.to_string()), _ => None };
+                // Remember the span - Purpose: Used by the reorder
+                if let Some(name) = name { functions.insert(name, start..walker.events.len()); }
+            }
+            // Reorder by calls - Purpose: A seed set before a call covers the called helper
+            walker.events = python_reader_call_order(walker.events, &functions);
+        }
         // One function - Purpose: Module imports and constants, then the function
         Some(wanted) => {
             // Read the module imports and assignments first - Purpose: The function may use them
@@ -455,7 +560,7 @@ pub fn python_reader_components(module: &PythonModule) -> Vec<ComponentInfo> {
     // Walk the whole file for calls - Purpose: Find caching options
     let events = python_reader_events(module, None);
     // Keep the walker tables for decorators - Purpose: Constants such as an image name
-    let mut walker = Walker { line_starts: &module.line_starts, aliases: BTreeMap::new(), variables: BTreeMap::new(), producers: BTreeMap::new(), events: Vec::new() };
+    let mut walker = Walker { line_starts: &module.line_starts, aliases: BTreeMap::new(), variables: BTreeMap::new(), producers: BTreeMap::new(), opened: BTreeMap::new(), events: Vec::new() };
     // Collect the components - Purpose: The result
     let mut found = Vec::new();
     // Visit top level statements - Purpose: Components are module functions
