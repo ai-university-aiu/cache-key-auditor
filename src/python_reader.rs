@@ -11,6 +11,8 @@ const MAXIMUM_STATEMENT_TOKENS: usize = 20_000;
 const MAXIMUM_NESTING: usize = 100;
 // Define the largest number of elif arms in one file - Purpose: Each arm nests one level deeper
 const MAXIMUM_ELIF: usize = 1_000;
+// Define the builtins a variable may be bound to without losing the rules that name them bare - Purpose: g = getattr must still be seen as getattr
+const BARE_BUILTIN_ALIASES: [&str; 6] = ["getattr", "eval", "exec", "compile", "__import__", "open"];
 
 // Derive common behavior - Purpose: Compared in coverage tests
 #[derive(Debug, Clone, PartialEq)]
@@ -244,8 +246,15 @@ impl Walker<'_> {
         let Expr::Name(name) = target else { return self.python_reader_expression(target) };
         // Evaluate before storing - Purpose: The old value may be used
         let known = self.python_reader_value(value, 0);
-        // Remember a renamed function - Purpose: now = datetime.now
-        match self.python_reader_name(value) { Some(real) if real.contains('.') && !real.contains("()") && self.aliases.values().any(|a| real.starts_with(a.as_str())) => { self.aliases.insert(name.id.to_string(), real); } _ => { self.aliases.remove(name.id.as_str()); } }
+        // Remember a renamed function - Purpose: now = datetime.now, or g = getattr
+        match self.python_reader_name(value) {
+            // A name reached through an earlier import - Purpose: now = datetime.now
+            Some(real) if real.contains('.') && !real.contains("()") && self.aliases.values().any(|a| real.starts_with(a.as_str())) => { self.aliases.insert(name.id.to_string(), real); }
+            // A bare builtin that a hazard rule names without a dot - Purpose: g = getattr must still read as getattr
+            Some(real) if BARE_BUILTIN_ALIASES.contains(&real.as_str()) => { self.aliases.insert(name.id.to_string(), real); }
+            // Anything else - Purpose: No longer a known alias
+            _ => { self.aliases.remove(name.id.as_str()); }
+        }
         // Remember which function produced it - Purpose: Task objects
         if let Expr::Call(call) = value && let Some(producer) = self.python_reader_name(&call.func) { self.producers.insert(name.id.to_string(), producer); }
         // Remember or forget an open handle - Purpose: A later load reads that path

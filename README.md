@@ -64,11 +64,11 @@ The default build reads local files only. Build with `--features cloud_storage` 
 
 ## Tests
 
-`cargo test` runs 35 tests. With the local emulators running, `EMULATOR_TESTS=1 cargo test --all-features` runs 39.
+`cargo test` runs 36 tests. With the local emulators running, `EMULATOR_TESTS=1 cargo test --all-features` runs 40.
 
 ## Limits
 
-Only Python step code is read. Static reading is never complete, and the false alarm rate on real pipelines has not been measured. See [docs/6_Completion_v4.txt](docs/6_Completion_v4.txt).
+Only Python step code is read. Static reading is never complete, and the false alarm rate on real pipelines has not been measured. See [docs/6_Completion_v6.txt](docs/6_Completion_v6.txt).
 
 ## Documents
 

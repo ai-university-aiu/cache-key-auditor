@@ -191,6 +191,20 @@ fn the_direct_form_of_the_same_clock_read_is_still_a_hazard() {
     assert!(exit == 1 && out.contains("\"clock_read\""), "{out}");
 }
 
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// A clock read reached through getattr assigned to a plain variable first is still listed - Purpose: An independent review found that binding getattr to a name, not only calling it directly, defeated the earlier getattr fix completely
+fn getattr_bound_to_a_variable_first_still_lists_the_hidden_read() {
+    // Bind getattr itself to a name before using it - Purpose: The deeper indirection that slipped past the earlier fix
+    let folder = project(&[("dvc.yaml", ONE_STAGE), ("src/step.py", "import time\ng = getattr\nclock = time\nx = g(clock, 'time')()\n")]);
+    // Scan normally - Purpose: The read must still be listed, never silently clean
+    let (exit, out, _) = run(&folder, &["scan", "--pipeline", "dvc.yaml", "--source", "src"]);
+    // Expect it listed as a blind spot and a clean exit by default - Purpose: Same honest treatment as the direct getattr case
+    assert!(exit == 0 && out.contains("\"dynamic_attribute_access\""), "{out}");
+    // Scan strictly - Purpose: The same switch that already governs every other blind spot
+    assert_eq!(run(&folder, &["scan", "--pipeline", "dvc.yaml", "--source", "src", "--fail_on_cannot_see"]).0, 1);
+}
+
 // Define a waiver file with a chosen expiry and owner - Purpose: Shared by waiver tests
 fn waiver(expires: &str, owner: &str) -> String {
     // Build the JSON - Purpose: One clock read waiver

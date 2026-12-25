@@ -1,0 +1,149 @@
+Repository: cache-key-auditor - Version 6 - 2026-12-25
+
+REFINEMENT
+
+This document plans how cache_key_auditor will be built by tests and improved.
+
+Version 2 keeps the plan and adds what was done, under the heading WHAT WAS DONE.
+
+TERMS USED IN THIS DOCUMENT
+
+• Test-driven development (TDD) means writing a failing test before the code that makes it pass.
+
+• The London School tests one part against stand-in fakes called mocks and checks how the parts talk to each other.
+
+• The Chicago School tests real parts working together and checks the answer.
+
+• A property test states a rule that must hold for many generated inputs.
+
+• A conformance suite is a fixed set of inputs and expected outputs.
+
+LONDON SCHOOL TESTS PLANNED
+
+• The audit module calls the reader, locator, scanner, waiver, and writer with the right values, using fakes.
+
+• A read error from a fake storage adapter gives exit code three.
+
+• A schema error from a fake reader gives exit code two.
+
+• A fake clock makes a waiver valid on one date and expired on the next.
+
+• The cloud adapters are checked against a recording fake before any emulator, where an emulator is a local imitation of a cloud service.
+
+CHICAGO SCHOOL TESTS PLANNED
+
+• One planted hazard of every hazard kind in each of the four definition forms where the kind applies.
+
+• One control step per hazard kind that looks similar but is covered and must stay quiet.
+
+• A clock read through a renamed import.
+
+• A hazard inside a helper file imported by a step.
+
+• A broken Python file, a shell step, and a missing script, each listed as unscanned with verdict incomplete_scan.
+
+• A dynamic import listed as cannot see.
+
+• Waived, expired, and ownerless waivers.
+
+• A test that fails if any analyzed code runs, by planting code that would create a marker file.
+
+PROPERTY TESTS PLANNED
+
+• Changing comments, layout, or file order never changes the set of hazards apart from line numbers.
+
+• Random bytes as input never cause a crash and never give the verdict no_hazard_found.
+
+• Two runs on the same inputs give byte-identical reports.
+
+ORDER OF BUILDING
+
+• First the pipeline_model and the dvc.yaml reader with the clock and environment rules.
+
+• Then the remaining hazard kinds and coverage tests.
+
+• Then local import following and the blind spot records.
+
+• Then the Kubeflow, Argo, and Python pipeline readers.
+
+• Then waivers, SARIF output, and the schemas.
+
+• Then the cloud adapters and emulator tests.
+
+MEASUREMENTS TO BE MADE
+
+• Compare at least two Python parsers and two YAML readers on real samples.
+
+• Confirm from each framework's source what its cache key includes, and record the version checked in its profile.
+
+• Run the tool on public pipelines with a compatible licence and count, by hand, the share of hazards that are false alarms, reporting the sample size.
+
+• Compare the import findings with the figures in the paper named in the Definition, without claiming to reproduce them unless the run does so.
+
+WHAT THE SECOND TRIAL ON PUBLIC EXAMPLES ADDED
+
+The tool was run on the examples folder of Argo Workflows and on the Data Version Control example project named example-get-started.
+
+Each defect found was first captured as a failing test: a seed set in one function not covering a draw in another, a seed read from a parameter file, valid workflow files being refused, inline templates being left out, and references to unseen templates reading as clean.
+
+QUALITY RULES
+
+• All code follows English Readable Code with Purpose clauses, as The English Readable Code Commandment requires.
+
+• Names are whole words in snake_case, and every function begins with its module name.
+
+• Every defect found is first captured as a failing test and then fixed.
+
+• Files stay near 500 lines or fewer and functions near 50 lines or fewer.
+
+RISKS AND RESPONSES
+
+• False alarms from harmless clock reads, such as timing a log line, are answered by waivers with reasons and by rules that can be edited.
+
+• Frameworks change what their keys include, so profiles carry the version they were checked against.
+
+• Readers may take no hazard found to mean safe, so the report always prints the blind spot list beside the verdict.
+
+• Libraries without rules are missed, so this is stated in the permanent blind spot list.
+
+REFINEMENT GATE
+
+The gate is passed only when the tests pass, every Must have requirement is met, the annotations pass their verification conditions, and the Definition has been read again and confirmed or changed.
+
+The gate has not been attempted.
+
+WHAT WAS DONE
+
+• The London School, Chicago School, property, and conformance tests were written, and the counts are in the Completion document.
+
+• The tests of the London and Chicago groups were written after most of the first code pass, which departs from strict test-driven order, and this is stated plainly.
+
+• The defect that a file opened through a path object was missed was captured as a failing test and then fixed.
+
+• The defect that an empty working folder produced a leading slash, so that no script was found, was found by running the demonstration case and fixed, and the conformance cases guard it.
+
+• A trial on definition files already on one machine, namely Argo Workflows files, a pipeline compiled with the Kubeflow kit and Data Version Control files written by its own command, found that hazards named the wrong line, that run values outside an Argo key were missed, and that a component on the default image was not reported; each was first written as a failing test and then fixed.
+
+• Only one Python parser and one YAML reader were used, so the planned comparison of two of each was not made.
+
+• Several source files have lines longer than usual, which keeps each step under one comment.
+
+WHAT AN INDEPENDENT REVIEW FOUND
+
+An independent reviewer, told only the README, the Specification, and the source, found that a hazardous call reached through one layer of getattr indirection, such as getattr(time, "time")(), was reported as completely clean: no hazard, and no cannot_see entry either, even though the direct form of the same call (time.time()) is correctly caught. Tracing python_reader.rs showed why: the reader does emit a separate event for the inner getattr(...) call itself, with the literal name "getattr", but nothing in rules/hazard_rules.json recognized that name, so it matched no hazard rule and no cannot_see rule, and was simply dropped.
+
+The fix adds "getattr" to cannot_see_rules, the same mechanism already used for importlib.import_module, __import__, and the other listed blind spots. This was checked, not assumed: the project's own exit-code logic (audit_choose_verdict, audit_exit_code) only changes the verdict to incomplete_scan when something lands in unscanned_items, not cannot_see, so this fix behaves exactly like every other entry already in that list - visible in the report by default, and a nonzero exit only with --fail_on_cannot_see, never automatically. Two tests were added to tests/chicago_core.rs: one proves the getattr case is listed and fails under --fail_on_cannot_see, and one proves the direct form is untouched and still a named hazard by default, so the fix does not narrow what was already caught.
+
+A riskier alternative - teaching python_reader_name to resolve getattr(x, "literal") to x.literal directly, so it could become a precisely named hazard instead of only a blind spot - was considered and left for a later, separately tested change, since that function also feeds constructor-chain resolution and the Kubeflow caching-options producer tracking, and widening it needs its own verification against those uses.
+
+SECOND INDEPENDENT REVIEW: GETATTR BOUND TO A VARIABLE FIRST
+
+A second reviewer, with no part in writing this tool or the review above, and told only the README, the Specification, and the source, found that the getattr fix above could itself be defeated completely by one extra line: binding getattr to a plain variable first, such as g = getattr, and then calling g(clock, "time")(). This is ordinary, legal Python, and after it the real clock read vanished from the report entirely - not merely weakened to a blind spot, but gone, with neither a hazard nor a cannot_see entry at all. This is strictly worse than the gap the first review closed.
+
+This was independently rebuilt and run against the real compiled binary before anything was changed: the direct form getattr(clock, "time")() was confirmed listed as a dynamic_attribute_access blind spot, exactly as the first review's fix intended, while the identical read reached through g = getattr first produced an empty cannot_see list and a clean no_hazard_found verdict.
+
+The cause was in python_reader_assign, in python_reader.rs: an assignment is only remembered as an alias of a dotted name reached through an earlier import, such as now = datetime.now, on the condition that the resolved name contains a dot and matches an import already known. getattr is a bare builtin with no dot, so g = getattr never satisfied that condition, and g was simply forgotten as an alias; the later call g(clock, "time")() then resolved to the literal, unmatched name "g", which fits no hazard rule and no cannot_see rule.
+
+The fix adds a second, narrower condition to the same match: a bare name is also remembered as an alias when it is exactly one of a small, fixed set of builtins that a hazard rule or cannot_see rule already names without a dot - getattr, eval, exec, compile, __import__, and open - so binding any one of them to a variable no longer hides it. A variable bound to anything else, including a user's own function, is read exactly as before. One test was added to tests/chicago_core.rs, proving the bound-then-called form is still listed and still fails under --fail_on_cannot_see, alongside the existing direct-form test, so the fix widens what is caught without narrowing anything.
+
+No reviewer, in either review, has tried every indirection a determined author could write (a dictionary or list holding getattr, or the operator module's attrgetter, were both named as deeper gaps this round did not close). A passing result is still not proof that every hidden call has been found.
