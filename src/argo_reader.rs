@@ -60,6 +60,43 @@ pub fn argo_reader_key_mentions(key: &str, name: &str) -> bool {
     key.match_indices(&reference).any(|(at, _)| !key[at + reference.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_' || c == '-')) || bracket.iter().any(|text| key.contains(text.as_str()))
 }
 
+// Define a function that lists a template and every template written inline inside it - Purpose: Inline ones can memoize too
+fn argo_reader_templates<'a>(here: String, name: Option<String>, template: &'a Value, found: &mut Vec<(String, Option<String>, &'a Value)>) {
+    // Keep this template - Purpose: Parents come before their parts
+    found.push((here.clone(), name.clone(), template));
+    // List graph tasks - Purpose: Each with its place
+    let tasks = template.pointer("/dag/tasks").and_then(Value::as_array).into_iter().flatten().enumerate().map(|(at, task)| (format!("{here}/dag/tasks/{at}"), task));
+    // List sequential steps - Purpose: A list of lists
+    let stages = template.get("steps").and_then(Value::as_array).into_iter().flatten().enumerate().flat_map(|(row, group)| group.as_array().into_iter().flatten().enumerate().map(move |(at, task)| (row, at, task))).map(|(row, at, task)| (format!("{here}/steps/{row}/{at}"), task));
+    // Visit both - Purpose: Only inline entries are templates
+    for (path, task) in tasks.chain(stages) {
+        // Skip references to named templates - Purpose: Those are listed on their own
+        let Some(inline) = task.get("inline") else { continue };
+        // Name it by its place - Purpose: Inline templates have no name
+        let part = format!("{}/{}", name.as_deref().unwrap_or("?"), task.get("name").and_then(Value::as_str).unwrap_or("?"));
+        // Descend - Purpose: Inline templates can hold more
+        argo_reader_templates(format!("{path}/inline"), Some(part), inline, found);
+    }
+}
+
+// Define a function that finds references to templates of other definitions - Purpose: They are not read
+fn argo_reader_references(value: &Value, found: &mut BTreeSet<(String, String)>) {
+    // Choose by shape - Purpose: Walk lists and mappings
+    match value {
+        // Visit each list item - Purpose: Tasks and steps are lists
+        Value::Array(items) => for item in items { argo_reader_references(item, found) },
+        // Visit each entry - Purpose: References are named by their key
+        Value::Object(map) => for (key, item) in map {
+            // Take the name of a reference - Purpose: Both reference forms
+            if (key == "templateRef" || key == "workflowTemplateRef") && let Some(name) = item.get("name").and_then(Value::as_str) { found.insert((name.to_string(), item.get("template").and_then(Value::as_str).unwrap_or("").to_string())); }
+            // Look deeper - Purpose: Inline templates nest
+            argo_reader_references(item, found);
+        },
+        // Plain values hold nothing - Purpose: Manifest text is not parsed
+        _ => {}
+    }
+}
+
 // Define a function that reads Argo workflow files - Purpose: Script and container templates and memoization
 pub fn argo_reader_parse(location: &str, text: &str, documents: &[Value]) -> Outcome<PipelineModel> {
     // Collect the steps - Purpose: The result
@@ -75,11 +112,15 @@ pub fn argo_reader_parse(location: &str, text: &str, documents: &[Value]) -> Out
         // Cron workflows nest their workflow - Purpose: Find the templates
         let specification = document.pointer("/spec/workflowSpec").or_else(|| document.get("spec"));
         // Visit each template - Purpose: One template is one step
-        for (position, template) in specification.and_then(|s| s.get("templates")).and_then(Value::as_array).into_iter().flatten().enumerate() {
-            // Name the path of this template - Purpose: Look its lines up
-            let here = format!("{base}/templates/{position}");
-            // Read the name - Purpose: Required
-            let name = template.get("name").and_then(Value::as_str).ok_or_else(|| error_model_configuration(format!("a template in {location} has no name")))?;
+        let mut templates = Vec::new();
+        // Add each listed template and its inline parts - Purpose: One flat list
+        for (position, template) in specification.and_then(|s| s.get("templates")).and_then(Value::as_array).into_iter().flatten().enumerate() { argo_reader_templates(format!("{base}/templates/{position}"), template.get("name").and_then(Value::as_str).map(str::to_string), template, &mut templates); }
+        // Read each one - Purpose: Path, name and content
+        for (here, name, template) in templates {
+            // Require the name - Purpose: Schema error
+            let name = name.ok_or_else(|| error_model_configuration(format!("a template in {location} has no name")))?;
+            // Borrow the name - Purpose: Used several times below
+            let name = name.as_str();
             // Find the runnable part - Purpose: A script or a container
             let script = template.get("script");
             // Take either form - Purpose: They share image, command and env
@@ -162,6 +203,43 @@ pub fn argo_reader_parse(location: &str, text: &str, documents: &[Value]) -> Out
             steps.push(step);
         }
     }
+    // Look for references to templates held elsewhere and for templates that run nothing here - Purpose: Both are ordinary files
+    let (mut referenced, mut idle) = (Vec::new(), Vec::new());
+    // Visit each document - Purpose: A file may hold several
+    for document in documents {
+        // Take the workflow specification - Purpose: Cron workflows nest it
+        let Some(specification) = document.pointer("/spec/workflowSpec").or_else(|| document.get("spec")) else { continue };
+        // Gather every reference to a template held elsewhere - Purpose: The whole workflow, a task or a hook
+        let mut references = BTreeSet::new();
+        // Search the specification - Purpose: References sit at many depths
+        argo_reader_references(specification, &mut references);
+        // Keep those not defined in this file - Purpose: Their caching cannot be seen from here
+        for (holder, template) in references {
+            // A definition in the same file has been read - Purpose: Nothing is hidden
+            if documents.iter().any(|d| d.get("kind").and_then(Value::as_str).is_some_and(|k| k.ends_with("WorkflowTemplate")) && d.pointer("/metadata/name").and_then(Value::as_str) == Some(holder.as_str())) { continue; }
+            // Start the step - Purpose: Name what is referred to
+            let mut step = StepRecord::pipeline_model_step(if template.is_empty() { holder } else { format!("{holder}/{template}") });
+            // The state is not known - Purpose: Never called clean
+            step.caching_state = CachingState::Unknown;
+            // Say why - Purpose: Listed as unscanned
+            step.unscannable_reason = Some("referenced_template".into());
+            // Keep it once - Purpose: Several tasks may share a reference
+            if !referenced.iter().any(|kept: &StepRecord| kept.step_name == step.step_name) { referenced.push(step); }
+        }
+        // Note the other templates - Purpose: Graphs, resources and the like
+        for name in specification.get("templates").and_then(Value::as_array).into_iter().flatten().filter_map(|t| t.get("name").and_then(Value::as_str)) {
+            // Start the step - Purpose: Name it
+            let mut step = StepRecord::pipeline_model_step(name);
+            // Nothing is reused - Purpose: It is not memoized
+            step.caching_state = CachingState::Disabled;
+            // Keep it - Purpose: Used only when nothing else was found
+            idle.push(step);
+        }
+    }
+    // Show the idle templates only when the file holds no other step - Purpose: Reports of other files stay the same
+    if steps.is_empty() { steps = idle; }
+    // Add the references - Purpose: Always listed
+    steps.extend(referenced);
     // Refuse a file without any step - Purpose: An empty scan must not look clean
     if steps.is_empty() { return Err(error_model_configuration(format!("{location} holds no container or script template"))); }
     // Return the model - Purpose: Name the framework

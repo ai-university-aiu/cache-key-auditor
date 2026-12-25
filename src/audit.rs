@@ -316,7 +316,7 @@ pub fn audit_run_scan(request: &ScanRequest, storage: &dyn StorageAdapter, clock
             // Templated or unsupported steps are listed - Purpose: Never guess
             match &step.unscannable_reason { Some(reason) => code_scanner_unscanned(&step.step_name, &request.pipeline, reason, &mut findings), None => sources = scan.audit_scan_step(step, &profile, &mut findings)? }
             // A hand written key cannot follow code or image changes - Purpose: Tell the reader
-            if profile.key_is_user_written { findings.cannot_see.push(BlindSpotRecord { step_name: step.step_name.clone(), location: request.pipeline.clone(), line_number: 0, blind_spot_kind: "definition_outside_cache_key".into(), message: "the cache key is written by hand, so changes to the script, image or settings may not change it".into() }); }
+            if profile.key_is_user_written && step.caching_state == CachingState::Enabled { findings.cannot_see.push(BlindSpotRecord { step_name: step.step_name.clone(), location: request.pipeline.clone(), line_number: 0, blind_spot_kind: "definition_outside_cache_key".into(), message: "the cache key is written by hand, so changes to the script, image or settings may not change it".into() }); }
         }
         // Note compiled files in the source folder once per step - Purpose: Their reads are invisible
         if !sources.is_empty() { for name in scan.tree.files.keys().filter(|n| n.ends_with(".so") || n.ends_with(".pyd")) { findings.cannot_see.push(BlindSpotRecord { step_name: step.step_name.clone(), location: scan.tree.source_locator_location(name), line_number: 0, blind_spot_kind: "native_extension".into(), message: "a compiled file in the source folder is not read".into() }); } }

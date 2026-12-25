@@ -13,6 +13,8 @@ pub fn report_writer_json(report: &AuditReport) -> String {
 pub fn report_writer_text(report: &AuditReport) -> String {
     // Start with the verdict - Purpose: The answer first
     let mut lines = vec![format!("verdict: {}", report.verdict), format!("framework: {}", report.framework_name)];
+    // Count the cached steps - Purpose: A clean verdict over nothing cached must be visible
+    lines.push(format!("cached steps: {} of {}", report.steps.iter().filter(|s| s.caching_state == crate::pipeline_model::CachingState::Enabled).count(), report.steps.len()));
     // List the hazards - Purpose: Place, step, rule and reason
     for h in &report.hazards { lines.push(format!("hazard: {} {}:{} {} {} - {}{}", h.step_name, h.location, h.line_number, h.rule_name, h.matched_text, h.coverage_reason, h.waiver_reference.as_ref().map(|w| format!(" (waived by {w})")).unwrap_or_default())); }
     // List the gaps - Purpose: Never silent

@@ -79,6 +79,6 @@
     "randomness inside hardware arithmetic",
     "code outside the source folder",
     "step code in any language other than Python",
-    "the order in which code really runs, so a seed is judged by reading order"
+    "the order in which code really runs, so a seed is judged by reading order and by calls made by name within one file"
   ]
 }

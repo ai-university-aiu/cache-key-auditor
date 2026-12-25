@@ -26,7 +26,7 @@ The recorded example reports a date read in one stage, an undeclared helper file
 |---|---|
 | Data Version Control `dvc.yaml` | stages |
 | Compiled Kubeflow Pipelines YAML | tasks, with embedded lightweight component code |
-| Argo Workflows YAML | script and container templates with `memoize` |
+| Argo Workflows YAML | script and container templates with `memoize`, inline ones included |
 | Python file with `component` decorators | component functions |
 
 ## What it reports
@@ -41,6 +41,10 @@ Reads of the clock, environment variables, external addresses, undeclared paths,
 | `list_rules` | print the hazard rules (editable data, replace with `--rules`) |
 | `list_blind_spots` | print what the tool can never see |
 | `validate_document` | check a JSON document against a published schema in `schemas/` |
+
+Templates referred to but not defined in the file are listed as unscanned. The text report states how many steps are cached.
+
+A seed set before a function is called covers the draws inside it, within one file. A seed read from a declared entry of a parameter file counts as declared.
 
 `scan` also accepts `--configuration`, `--waiver_file`, `--current_date`, `--out`, `--fail_on_cannot_see` and `--log_level`.
 
@@ -60,16 +64,16 @@ The default build reads local files only. Build with `--features cloud_storage` 
 
 ## Tests
 
-`cargo test` runs 27 tests. With the local emulators running, `EMULATOR_TESTS=1 cargo test --all-features` runs 31.
+`cargo test` runs 32 tests. With the local emulators running, `EMULATOR_TESTS=1 cargo test --all-features` runs 36.
 
 ## Limits
 
-Only Python step code is read. Static reading is never complete, and the false alarm rate on real pipelines has not been measured. See [docs/6_Completion_v3.txt](docs/6_Completion_v3.txt).
+Only Python step code is read. Static reading is never complete, and the false alarm rate on real pipelines has not been measured. See [docs/6_Completion_v4.txt](docs/6_Completion_v4.txt).
 
 ## Documents
 
 - [Planning documents](docs)
-- [Paper](paper/cache_key_auditor_paper_v2.txt)
+- [Paper](paper/cache_key_auditor_paper_v3.txt)
 - [Constitution of the primitives](CONSTITUTION.md)
 
 License: Apache-2.0
