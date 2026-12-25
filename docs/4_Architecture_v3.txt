@@ -1,0 +1,143 @@
+Repository: cache-key-auditor - Version 3 - 2026-12-24
+
+ARCHITECTURE
+
+This document designs the internal structure of cache_key_auditor.
+
+TERMS USED IN THIS DOCUMENT
+
+• A crate is Rust's word for a package of code.
+
+• A module is a named part of a crate that hides one hard or changeable decision behind a small interface.
+
+• A trait is a Rust promise that a piece of code offers a stated set of functions.
+
+• A feature flag is a switch chosen when the program is built that includes or leaves out an optional part.
+
+• A syntax tree is the tree of nested pieces that a parser builds from code.
+
+CRATE LAYOUT
+
+The repository holds one crate named cache_key_auditor, which builds one library and one command-line program.
+
+• src/lib.rs is the library root and publishes the public interface.
+
+• src/main.rs reads the arguments, calls command_line_run, and exits with its code.
+
+• rules holds the starter hazard rules and framework profiles as JSON data read at run time.
+
+• schemas holds the published JSON schemas.
+
+• conformance holds example pipelines, step code, and expected reports.
+
+• tests holds the London School and Chicago School tests.
+
+• docs holds the seven documents of the method.
+
+MODULE LIST
+
+• command_line hides how arguments become settings and results become exit codes.
+
+• configuration hides how defaults, files, and options are merged.
+
+• error_model hides error types and their exit codes.
+
+• location hides the reading of local, gs, s3, and abfss addresses.
+
+• storage_adapter holds the trait for reading and listing files.
+
+• platform_adapter holds the optional cloud implementations of that trait.
+
+• clock holds the trait that supplies the current date for waiver expiry.
+
+• pipeline_model hides the common form of a step.
+
+• pipeline_reader chooses among data_version_control_reader, kubeflow_reader, argo_reader, and python_pipeline_reader.
+
+• framework_profile hides what each framework puts into its cache key, as data.
+
+• source_locator hides how a step is connected to its source files and local imports.
+
+• python_reader hides the chosen Python parser.
+
+• name_resolver hides how renamed imports are traced to real names.
+
+• hazard_rule hides the rule data and pattern matching.
+
+• code_scanner hides the walk over a syntax tree.
+
+• coverage_test hides the decision whether a declared input covers a read.
+
+• definition_checker hides checks made on the definition itself, namely images and packages.
+
+• definition_lines hides how the line of each value of a definition file is found, using the yaml-rust2 event reader after the strict reader has accepted the file.
+
+• blind_spot holds the permanent list and the per-scan cannot-see records.
+
+• waiver hides waiver validity and matching.
+
+• audit hides the scan pipeline and the verdict.
+
+• report_writer hides JSON, text, and SARIF output.
+
+• schema_registry hides the embedded schemas.
+
+DATA FLOW
+
+• The command line gives locations, which the location module assigns to a storage adapter.
+
+• The pipeline reader turns the definition into a pipeline_model, the one form every later module sees.
+
+• The source locator returns source units for each step.
+
+• The Python reader builds syntax trees, the name resolver names the calls, and the code scanner asks the hazard rules and coverage tests.
+
+• The audit module applies waivers, chooses the verdict, and passes the records to the report writer.
+
+TECHNOLOGY CHOICES
+
+• Rust is used because The Language Reach Commandment decides it, and it compiles to one program file.
+
+• The Python parser and the YAML reader are chosen by measurement during Refinement, and candidates are not treated as decided here.
+
+• The object_store crate is a candidate for the cloud adapters, built only with the feature flags google_cloud, amazon_web_services, and microsoft_azure.
+
+• Framework profiles and hazard rules are data, so that a change in a framework or library needs no new release.
+
+TRUST AND SAFETY
+
+• Every input is treated as untrusted data that is parsed and never executed, imported, or evaluated.
+
+• Source paths named by a definition may not escape the source folder, and links that leave it are listed as unscanned.
+
+• File size, syntax tree depth, and import following have limits, and anything past a limit is listed as unscanned.
+
+• Matched text in reports is shortened, and string values that look like secrets are masked.
+
+• The tool makes no network call unless a cloud address is given.
+
+PLATFORM AND LANGUAGE REACH
+
+• The core holds no vendor software development kit (SDK) calls, meaning no vendor code library.
+
+• The same program runs on the user's machines and on GCP, AWS, and Azure build services.
+
+• A Dockerfile is not required for use.
+
+• Other languages use the command-line program and the JSON schemas, and a Python wrapper with no decision logic may follow.
+
+STANDING ALONE
+
+The crate depends only on published third-party crates and on no other tool of the family.
+
+CHANGES IN VERSION 2
+
+• The module strict_document reads JSON and YAML and refuses duplicate keys and oversized expansions.
+
+• The module platform_adapter holds all three cloud builders behind one feature flag named cloud_storage, in place of three flags.
+
+• The Python parser is rustpython-parser and the YAML reader is serde_yaml_ng.
+
+• Before parsing, the token stream is checked against limits on nesting and statement length, and the program runs on a thread with a large stack.
+
+• A module named definition_reader is not separate: the audit module offers the DefinitionReader trait so that tests can replace the reader.

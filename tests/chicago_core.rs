@@ -311,3 +311,95 @@ fn caching_states_and_parameters_are_honored() {
     // Two disabled steps and no hazard - Purpose: Correct states
     assert!(exit == 0 && out.matches("\"disabled\"").count() == 2, "{out}");
 }
+
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// Point at the right lines of an Argo file - Purpose: Comments and earlier templates must not steal them
+fn argo_line_numbers_point_at_the_step_that_has_the_hazard() {
+    // Write two templates that share an image and a first line - Purpose: The layout that was reported wrongly
+    let text = concat!(
+        "# python:3.12 and day are only words here\n",
+        "apiVersion: argoproj.io/v1alpha1\n",
+        "kind: Workflow\n",
+        "metadata: {name: day}\n",
+        "spec:\n",
+        "  templates:\n",
+        "    - name: first\n",
+        "      memoize: {key: a}\n",
+        "      script:\n",
+        "        image: python:3.12\n",
+        "        command: [python]\n",
+        "        source: |\n",
+        "          import os\n",
+        "    - name: second\n",
+        "      inputs: {parameters: [{name: day}]}\n",
+        "      memoize: {key: b}\n",
+        "      script:\n",
+        "        image: python:3.12\n",
+        "        command: [python]\n",
+        "        source: |\n",
+        "\n",
+        "          import os\n",
+        "          import time\n",
+        "          time.time()\n",
+    );
+    // Scan the file - Purpose: Real readers
+    let folder = project(&[("wf.yaml", text)]);
+    // Run the program - Purpose: JSON report
+    let (_, out, err) = run(&folder, &["scan", "--pipeline", "wf.yaml", "--source", "src"]);
+    // Parse the report - Purpose: Fail with the error text
+    let report: serde_json::Value = serde_json::from_str(&out).unwrap_or_else(|_| panic!("no report: {err}"));
+    // Collect step, rule and line - Purpose: Compact assertion
+    let found: Vec<(String, String, u64)> = report["hazards"].as_array().unwrap().iter().map(|h| (h["step_name"].as_str().unwrap().into(), h["rule_name"].as_str().unwrap().into(), h["line_number"].as_u64().unwrap())).collect();
+    // Expect each hazard on its own line - Purpose: A reader must be able to go there
+    assert_eq!(found, [("first".into(), "floating_image_tag".into(), 10), ("second".into(), "unkeyed_declared_input".into(), 15), ("second".into(), "floating_image_tag".into(), 18), ("second".into(), "clock_read".into(), 24)]);
+}
+
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// Report run values that a hand written key leaves out - Purpose: They change while the old result is reused
+fn argo_workflow_references_outside_the_key_are_reported() {
+    // Use two run values and key only one other - Purpose: A false pass before
+    let text = concat!(
+        "apiVersion: argoproj.io/v1alpha1\n",
+        "kind: Workflow\n",
+        "spec:\n",
+        "  templates:\n",
+        "    - name: s\n",
+        "      memoize: {key: \"{{workflow.parameters.region}}\"}\n",
+        "      container:\n",
+        "        image: python@sha256:0000000000000000000000000000000000000000000000000000000000000000\n",
+        "        command: [python, src/step.py]\n",
+        "        args: [\"{{workflow.parameters.day}}\", \"{{workflow.parameters.region}}\"]\n",
+        "        env:\n",
+        "          - {name: STARTED, value: \"{{=workflow.creationTimestamp}}\"}\n",
+    );
+    // Scan the file - Purpose: Real readers
+    let folder = project(&[("wf.yaml", text), ("src/step.py", "x = 1\n")]);
+    // Run the program - Purpose: JSON report
+    let (exit, out, err) = run(&folder, &["scan", "--pipeline", "wf.yaml", "--source", "src"]);
+    // Parse the report - Purpose: Fail with the error text
+    let report: serde_json::Value = serde_json::from_str(&out).unwrap_or_else(|_| panic!("no report: {err}"));
+    // Collect what was matched and where - Purpose: Compact assertion
+    let found: Vec<(String, u64)> = report["hazards"].as_array().unwrap().iter().filter(|h| h["rule_name"] == "unkeyed_declared_input").map(|h| (h["matched_text"].as_str().unwrap().into(), h["line_number"].as_u64().unwrap())).collect();
+    // Expect the two unkeyed values only - Purpose: The keyed one is covered
+    assert_eq!(found, [("workflow.parameters.day".into(), 10), ("workflow.creationTimestamp".into(), 12)]);
+    // Expect the finding code - Purpose: Exit one
+    assert_eq!(exit, 1);
+}
+
+// Mark as a test - Purpose: Run by cargo
+#[test]
+// Report the floating image a component gets by default - Purpose: The compiled file reports it, so the source must too
+fn python_component_without_base_image_uses_a_floating_image() {
+    // Write one component without an image - Purpose: The software kit supplies a tag
+    let folder = project(&[("pipeline.py", "from kfp import dsl\n\n\n@dsl.component\ndef count(rows: int) -> int:\n    return rows\n")]);
+    // Run the program - Purpose: JSON report
+    let (_, out, err) = run(&folder, &["scan", "--pipeline", "pipeline.py", "--source", "src"]);
+    // Parse the report - Purpose: Fail with the error text
+    let report: serde_json::Value = serde_json::from_str(&out).unwrap_or_else(|_| panic!("no report: {err}"));
+    // Expect the image hazard - Purpose: The tag can change
+    assert_eq!(rules_of(&report), ["floating_image_tag"]);
+    // Expect the decorator line - Purpose: Point at the component
+    assert_eq!(report["hazards"][0]["line_number"], 4);
+}

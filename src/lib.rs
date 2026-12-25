@@ -18,6 +18,8 @@ pub mod coverage_test;
 pub mod data_version_control_reader;
 // Declare the definition checker module - Purpose: Images, packages and unkeyed inputs
 pub mod definition_checker;
+// Declare the line finder - Purpose: Point hazards at the right line
+pub mod definition_lines;
 // Declare the error model module - Purpose: Every failure maps to one exit code
 pub mod error_model;
 // Declare the framework profile module - Purpose: What each framework puts into its key, as data

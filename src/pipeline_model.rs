@@ -67,6 +67,10 @@ pub struct StepRecord {
     pub working_folder: String,
     // Code held in the definition - Purpose: Scanned when present
     pub embedded_source: Option<EmbeddedSource>,
+    // Line where this step is defined - Purpose: Searches start here, zero when unknown
+    pub definition_line: usize,
+    // Known lines of definition items - Purpose: Keys such as image or input:name
+    pub definition_lines: std::collections::BTreeMap<String, usize>,
     // Reason the step cannot be scanned, when known - Purpose: Templated or unsupported steps
     pub unscannable_reason: Option<String>,
 }
@@ -76,7 +80,7 @@ impl StepRecord {
     // Build a step with a name - Purpose: Every other field starts empty
     pub fn pipeline_model_step(step_name: impl Into<String>) -> StepRecord {
         // Return the empty step - Purpose: Caching is unknown until the reader says
-        StepRecord { step_name: step_name.into(), caching_state: CachingState::Unknown, declared_inputs: DeclaredInputs::default(), image_reference: None, package_requirements: Vec::new(), command_words: Vec::new(), working_folder: String::new(), embedded_source: None, unscannable_reason: None }
+        StepRecord { step_name: step_name.into(), caching_state: CachingState::Unknown, declared_inputs: DeclaredInputs::default(), image_reference: None, package_requirements: Vec::new(), command_words: Vec::new(), working_folder: String::new(), embedded_source: None, definition_line: 0, definition_lines: Default::default(), unscannable_reason: None }
     }
 }
 

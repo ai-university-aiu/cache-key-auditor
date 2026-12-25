@@ -1,0 +1,123 @@
+Repository: cache-key-auditor - Version 3 - 2026-12-24
+
+REFINEMENT
+
+This document plans how cache_key_auditor will be built by tests and improved.
+
+Version 2 keeps the plan and adds what was done, under the heading WHAT WAS DONE.
+
+TERMS USED IN THIS DOCUMENT
+
+• Test-driven development (TDD) means writing a failing test before the code that makes it pass.
+
+• The London School tests one part against stand-in fakes called mocks and checks how the parts talk to each other.
+
+• The Chicago School tests real parts working together and checks the answer.
+
+• A property test states a rule that must hold for many generated inputs.
+
+• A conformance suite is a fixed set of inputs and expected outputs.
+
+LONDON SCHOOL TESTS PLANNED
+
+• The audit module calls the reader, locator, scanner, waiver, and writer with the right values, using fakes.
+
+• A read error from a fake storage adapter gives exit code three.
+
+• A schema error from a fake reader gives exit code two.
+
+• A fake clock makes a waiver valid on one date and expired on the next.
+
+• The cloud adapters are checked against a recording fake before any emulator, where an emulator is a local imitation of a cloud service.
+
+CHICAGO SCHOOL TESTS PLANNED
+
+• One planted hazard of every hazard kind in each of the four definition forms where the kind applies.
+
+• One control step per hazard kind that looks similar but is covered and must stay quiet.
+
+• A clock read through a renamed import.
+
+• A hazard inside a helper file imported by a step.
+
+• A broken Python file, a shell step, and a missing script, each listed as unscanned with verdict incomplete_scan.
+
+• A dynamic import listed as cannot see.
+
+• Waived, expired, and ownerless waivers.
+
+• A test that fails if any analyzed code runs, by planting code that would create a marker file.
+
+PROPERTY TESTS PLANNED
+
+• Changing comments, layout, or file order never changes the set of hazards apart from line numbers.
+
+• Random bytes as input never cause a crash and never give the verdict no_hazard_found.
+
+• Two runs on the same inputs give byte-identical reports.
+
+ORDER OF BUILDING
+
+• First the pipeline_model and the dvc.yaml reader with the clock and environment rules.
+
+• Then the remaining hazard kinds and coverage tests.
+
+• Then local import following and the blind spot records.
+
+• Then the Kubeflow, Argo, and Python pipeline readers.
+
+• Then waivers, SARIF output, and the schemas.
+
+• Then the cloud adapters and emulator tests.
+
+MEASUREMENTS TO BE MADE
+
+• Compare at least two Python parsers and two YAML readers on real samples.
+
+• Confirm from each framework's source what its cache key includes, and record the version checked in its profile.
+
+• Run the tool on public pipelines with a compatible licence and count, by hand, the share of hazards that are false alarms, reporting the sample size.
+
+• Compare the import findings with the figures in the paper named in the Definition, without claiming to reproduce them unless the run does so.
+
+QUALITY RULES
+
+• All code follows English Readable Code with Purpose clauses, as The English Readable Code Commandment requires.
+
+• Names are whole words in snake_case, and every function begins with its module name.
+
+• Every defect found is first captured as a failing test and then fixed.
+
+• Files stay near 500 lines or fewer and functions near 50 lines or fewer.
+
+RISKS AND RESPONSES
+
+• False alarms from harmless clock reads, such as timing a log line, are answered by waivers with reasons and by rules that can be edited.
+
+• Frameworks change what their keys include, so profiles carry the version they were checked against.
+
+• Readers may take no hazard found to mean safe, so the report always prints the blind spot list beside the verdict.
+
+• Libraries without rules are missed, so this is stated in the permanent blind spot list.
+
+REFINEMENT GATE
+
+The gate is passed only when the tests pass, every Must have requirement is met, the annotations pass their verification conditions, and the Definition has been read again and confirmed or changed.
+
+The gate has not been attempted.
+
+WHAT WAS DONE
+
+• The London School, Chicago School, property, and conformance tests were written, and the counts are in the Completion document.
+
+• The tests of the London and Chicago groups were written after most of the first code pass, which departs from strict test-driven order, and this is stated plainly.
+
+• The defect that a file opened through a path object was missed was captured as a failing test and then fixed.
+
+• The defect that an empty working folder produced a leading slash, so that no script was found, was found by running the demonstration case and fixed, and the conformance cases guard it.
+
+• A trial on definition files already on one machine, namely Argo Workflows files, a pipeline compiled with the Kubeflow kit and Data Version Control files written by its own command, found that hazards named the wrong line, that run values outside an Argo key were missed, and that a component on the default image was not reported; each was first written as a failing test and then fixed.
+
+• Only one Python parser and one YAML reader were used, so the planned comparison of two of each was not made.
+
+• Several source files have lines longer than usual, which keeps each step under one comment.
