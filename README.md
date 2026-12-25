@@ -64,7 +64,7 @@ The default build reads local files only. Build with `--features cloud_storage` 
 
 ## Tests
 
-`cargo test` runs 32 tests. With the local emulators running, `EMULATOR_TESTS=1 cargo test --all-features` runs 36.
+`cargo test` runs 35 tests. With the local emulators running, `EMULATOR_TESTS=1 cargo test --all-features` runs 39.
 
 ## Limits
 
